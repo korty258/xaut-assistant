@@ -555,6 +555,18 @@ class WebViewSyncCoordinator {
               '总修学分: ${summary?.totalCredits ?? '-'}',
           returnLabel: '返回查看成绩',
         );
+      } else if (result.status == SyncModuleStatus.evaluationRequired) {
+        final reason = result.error?.trim();
+        WebViewSyncDialogs.showSimpleNoticeDialog(
+          context,
+          icon: Icons.rate_review_outlined,
+          iconColor: Colors.orange,
+          title: '本学期教学评价未完成',
+          content:
+              '${reason != null && reason.isNotEmpty ? "教务系统提示：$reason\n\n" : ""}'
+              '按学校规定，需先完成本学期全部课程的教学评价（评教）后方可查看成绩。\n\n'
+              '已保留您原有的本地历史成绩缓存；请先在教务系统左侧【教学评价】栏目完成评教后再重新同步。',
+        );
       } else if (result.status == SyncModuleStatus.empty) {
         WebViewSyncDialogs.showSimpleNoticeDialog(
           context,

@@ -103,7 +103,7 @@ class SyncScriptFragments {
         return Math.max(0, deadline - Date.now());
       }
 
-      async function fetchHtmlAsync(url, optionsOrTimeout) {
+      async function fetchHtmlWithMetaAsync(url, optionsOrTimeout) {
         if (taskState.aborted || remainingMs() <= 0) {
           throw new Error('请求超时或已取消');
         }
@@ -144,7 +144,8 @@ class SyncScriptFragments {
               if (cIdx !== -1) taskState.controllers.splice(cIdx, 1);
               if (taskState.aborted) throw new Error('请求已取消');
               if (resp && resp.ok) {
-                return await resp.text();
+                var htmlText = await resp.text();
+                return { html: htmlText, url: resp.url || url };
               }
             } catch(err) {
               clearTimeout(timeoutTimer);
@@ -153,13 +154,14 @@ class SyncScriptFragments {
               if (taskState.aborted || remainingMs() <= 0) {
                 throw new Error('请求超时或已取消');
               }
-              return null;
+              return { html: null, url: url };
             }
           } else {
             var resp = await fetch(url, init);
             if (taskState.aborted) throw new Error('请求已取消');
             if (resp && resp.ok) {
-              return await resp.text();
+              var htmlText2 = await resp.text();
+              return { html: htmlText2, url: resp.url || url };
             }
           }
         } catch(e) {
@@ -167,7 +169,12 @@ class SyncScriptFragments {
             throw new Error('请求超时或已取消');
           }
         }
-        return null;
+        return { html: null, url: url };
+      }
+
+      async function fetchHtmlAsync(url, optionsOrTimeout) {
+        var res = await fetchHtmlWithMetaAsync(url, optionsOrTimeout);
+        return res ? res.html : null;
       }
 
       async function fetchHtmlAsyncPost(url, data, maxStepMs) {

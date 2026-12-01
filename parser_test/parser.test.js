@@ -629,3 +629,126 @@ test('7. 一键全量同步脚本登录态前置检测回归测试 (buildSyncAll
     exams: 'not_logged_in',
   });
 });
+
+test('8. 教学评价未完成拦截检测回归测试 (detectQiangZhiEvaluationRequired & syncAll)', async (t) => {
+  await t.test('西理工真实弹窗场景: script alert("2026-2027-1 评教未完成，不能查询成绩！") 精准识别', () => {
+    const html = `
+      <!DOCTYPE html><html><body>
+        <div id="LeftMenu"><ul><li><a href="/jsxsd/xspj/xspj_find.do">教学评价</a></li></ul></div>
+        <div class="main">课程成绩查询</div>
+        <script>alert("2026-2027-1 评教未完成，不能查询成绩！");</script>
+      </body></html>
+    `;
+    const dom = new JSDOM(html, { url: 'https://jwgl.xaut.edu.cn/jsxsd/kscj/cjcx_list' });
+    const res = parser.detectQiangZhiEvaluationRequired(
+      dom.window.document,
+      html,
+      'https://jwgl.xaut.edu.cn/jsxsd/kscj/cjcx_list',
+      null
+    );
+    assert.equal(res.required, true);
+    assert.ok(res.message.includes('2026-2027-1'));
+    assert.ok(res.message.includes('评教未完成'));
+  });
+
+  await t.test('成绩表 #dataList 内嵌评教提示行或重定向至 /xspj/ 精准识别', () => {
+    const tableHtml = `
+      <!DOCTYPE html><html><body>
+        <table id="dataList">
+          <tr><th>序号</th><th>课程名称</th><th>成绩</th></tr>
+          <tr><td colspan="3">您还有未完成的教学评价，请先完成评教后再查看成绩</td></tr>
+        </table>
+      </body></html>
+    `;
+    const dom = new JSDOM(tableHtml, { url: 'https://jwgl.xaut.edu.cn/jsxsd/kscj/cjcx_list' });
+    const table = dom.window.document.getElementById('dataList');
+    const resTable = parser.detectQiangZhiEvaluationRequired(dom.window.document, tableHtml, '', table);
+    assert.equal(resTable.required, true);
+    assert.ok(resTable.message.includes('教学评价'));
+
+    const resRedirect = parser.detectQiangZhiEvaluationRequired(
+      null,
+      '',
+      'https://jwgl.xaut.edu.cn/jsxsd/xspj/xspj_find.do',
+      null
+    );
+    assert.equal(resRedirect.required, true);
+  });
+
+  await t.test('防误判负例: 仅侧边栏存在「教学评价」菜单链接与空表时不误报 evaluation_required', () => {
+    const normalEmptyHtml = `
+      <!DOCTYPE html><html><body>
+        <div id="LeftMenu">
+          <ul>
+            <li><a href="/jsxsd/kscj/cjcx_list">课程成绩查询</a></li>
+            <li><a href="/jsxsd/xspj/xspj_find.do">教学评价</a></li>
+          </ul>
+        </div>
+        <div class="notice">关于开展本学期学生评教工作的通知</div>
+        <table id="dataList">
+          <tr><th>序号</th><th>开课学期</th><th>课程名称</th><th>成绩</th><th>学分</th></tr>
+          <tr><td colspan="5">未查询到数据</td></tr>
+        </table>
+      </body></html>
+    `;
+    const dom = new JSDOM(normalEmptyHtml, { url: 'https://jwgl.xaut.edu.cn/jsxsd/kscj/cjcx_list' });
+    const table = dom.window.document.getElementById('dataList');
+    const res = parser.detectQiangZhiEvaluationRequired(
+      dom.window.document,
+      normalEmptyHtml,
+      'https://jwgl.xaut.edu.cn/jsxsd/kscj/cjcx_list',
+      table
+    );
+    assert.equal(res.required, false);
+  });
+
+  await t.test('一键全量同步脚本: cjcx_list 返回未评教 alert 时 status.grades 为 evaluation_required 而非 empty', async () => {
+    const { originGuardJs, buildHelperJs, syncAllTemplate } = loadSyncScriptTemplates();
+    const parserJsPath = path.join(__dirname, '../xaut_app/assets/js/qiangzhi_parser.js');
+    const parserJsCode = fs.readFileSync(parserJsPath, 'utf8');
+    const timetableHtml = fs.readFileSync(path.join(__dirname, 'fixtures/timetable_full.html'), 'utf8');
+    const evalBlockedGradesHtml = `
+      <!DOCTYPE html><html><body>
+        <div id="LeftMenu"><a href="/jsxsd/xspj/xspj_find.do">教学评价</a></div>
+        <script>alert("2026-2027-1 评教未完成，不能查询成绩！");</script>
+      </body></html>
+    `;
+
+    const dom = new JSDOM('<!DOCTYPE html><html><body><div>第14周</div></body></html>', {
+      url: 'https://jwgl.xaut.edu.cn/jsxsd/framework/xsMain_10700.htmlx',
+      runScripts: 'dangerously',
+    });
+    const win = dom.window;
+
+    win.fetch = async (url) => {
+      if (url.includes('/jsxsd/xskb/xskb_list.do')) {
+        return { ok: true, status: 200, url, text: async () => timetableHtml };
+      }
+      if (url.includes('/jsxsd/kscj/cjcx_list')) {
+        return { ok: true, status: 200, url, text: async () => evalBlockedGradesHtml };
+      }
+      return { ok: true, status: 200, url, text: async () => '<table id="dataList"><tr><th>序号</th><th>课程名称</th><th>考试时间</th></tr></table>' };
+    };
+
+    const bridgedMessages = [];
+    win.JinhuaBridge = {
+      postMessage(raw) {
+        bridgedMessages.push(JSON.parse(raw));
+      },
+    };
+
+    const helperJs = buildHelperJs('test_req_eval_block', 30000);
+    const script = syncAllTemplate
+      .replace(/\$originGuardJs/g, originGuardJs)
+      .replace(/\$jsCode/g, parserJsCode)
+      .replace(/\$helperJs/g, helperJs)
+      .replace(/\\\$/g, '$');
+
+    const rawResult = await win.eval(script);
+    const parsed = JSON.parse(rawResult);
+
+    assert.equal(parsed.status.courses, 'ok');
+    assert.equal(parsed.status.grades, 'evaluation_required');
+    assert.ok(parsed.errors.grades && parsed.errors.grades.includes('评教未完成'));
+  });
+});

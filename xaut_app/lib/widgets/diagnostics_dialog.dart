@@ -482,6 +482,12 @@ class DiagnosticsDialog {
           bg: theme.colorScheme.surfaceContainerHighest,
           fg: theme.colorScheme.onSurfaceVariant,
         );
+      case SyncModuleStatus.evaluationRequired:
+        return (
+          label: '需先评教',
+          bg: isDark ? Colors.orange.withValues(alpha: 0.22) : Colors.orange.shade50,
+          fg: isDark ? Colors.orange.shade300 : Colors.orange.shade800,
+        );
       case SyncModuleStatus.error:
         return (
           label: '异常 (error)',
