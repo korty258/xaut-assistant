@@ -1,6 +1,5 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../screens/webview_login_screen.dart';
 import '../glass/liquid_glass_chrome.dart';
 
@@ -23,9 +22,9 @@ class ScheduleEmptyGuide extends StatelessWidget {
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          child: GlassContainer.card(
+          child: AdaptiveGlassCard(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-            shape: const LiquidRoundedSuperellipse(borderRadius: 28),
+            borderRadius: 28,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [

@@ -9,6 +9,7 @@ import 'webview/webview_platform_adapter.dart';
 import 'webview/webview_sync_coordinator.dart';
 import 'webview/webview_nav_bar.dart';
 import 'webview/webview_bottom_bar.dart';
+import '../providers/appearance_provider.dart';
 import '../widgets/glass/liquid_glass_chrome.dart';
 
 /// 强智教务系统 WebView 认证与跨模块同步页面
@@ -339,20 +340,25 @@ class _WebViewLoginScreenState extends State<WebViewLoginScreen> {
       builder: (context, _) {
         final theme = Theme.of(context);
         final isDark = theme.brightness == Brightness.dark;
+        final isClassic = AppearanceProvider.isClassicUiOf(context);
         final isBusy = _adapter.isLoading || _coordinator.isSyncing;
         final initError = _adapter.initErrorNotifier.value;
         return ValueListenableBuilder<String>(
           valueListenable: _adapter.currentUrlNotifier,
           builder: (context, currentUrl, _) {
             return Scaffold(
-              backgroundColor: LiquidGlassBackdrop.baseColorFor(theme.brightness),
+              backgroundColor: isClassic
+                  ? theme.colorScheme.surface
+                  : LiquidGlassBackdrop.baseColorFor(theme.brightness),
               appBar: AppBar(
-                backgroundColor: isDark
-                    ? const Color(0xFF0E162B)
-                    : const Color(0xFFF3F7FD),
-                surfaceTintColor: Colors.transparent,
-                elevation: 0,
-                scrolledUnderElevation: 0,
+                backgroundColor: isClassic
+                    ? null
+                    : (isDark
+                        ? const Color(0xFF0E162B)
+                        : const Color(0xFFF3F7FD)),
+                surfaceTintColor: isClassic ? null : Colors.transparent,
+                elevation: isClassic ? null : 0,
+                scrolledUnderElevation: isClassic ? null : 0,
                 title: const Text(
                   '强智教务登录与同步',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),

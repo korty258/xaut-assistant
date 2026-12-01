@@ -6,6 +6,23 @@
 
 ## [Unreleased]
 
+## [3.0.0-rc2] - 2026-12-01
+
+金花助手 `v3.0.0-rc2`（候选发布版 · 液态玻璃 / 经典 Material 3 双界面风格自由选择与首次/更新引导）！本版本新增「液态玻璃（新）」与「经典样式（Material 3 原 UI）」双风格自适应支持，首次安装或旧版本升级后提供一次性界面风格选择，并支持随时在菜单中无损切换。
+
+### Added & Improved
+- **首次安装 / 版本更新后界面风格引导选择 (`UiStylePickerDialog` & `HomeScreen`)**：
+  - 在 `AppearanceProvider` 新增 `AppUiStyle { liquidGlass, classicMaterial }` 与持久化键 `jinhua_ui_style_v1`（撤回法律授权时同步重置）；
+  - 全新安装仍严格先完成 `LegalGateScreen` 知情同意，进入主页首帧后自动弹出一次「选择你喜欢的界面风格」引导弹窗（附迷你界面结构预览对比卡）；从旧版（如 `v2.4.x` / `v3.0.0-rc1`）升级的老用户首次进入主页同样精准触发一次选择，选完后不再重复打扰；
+  - 三大主页右上角「更多操作」菜单新增「切换界面风格」入口，支持随时原地切换且不丢失当前 Tab 或路由栈（经典模式下自动隐藏仅适用于液态玻璃的「减弱透明与动态模糊」开关）。
+- **薄壳自适应双风格组件 (`liquid_glass_chrome.dart`、三主页与课表控件)**：
+  - 新增 `AdaptivePageScaffold`、`AdaptiveGlassCard` 与 `AdaptiveMenuEntry`，在不复制任何业务页面代码的前提下，使经典模式完整回归原生 Material 3 `Scaffold` + `AppBar` + 贴底 `NavigationBar`、`PopupMenuButton`、`showModalBottomSheet`、圆角 `Dialog` 与清爽卡片布局，并自动将顶部/底部悬浮留白归零；
+  - 经典模式下启动直接跳过 `LiquidGlassWidgets.initialize()` 着色器预热，进一步降低冷启动与渲染开销。
+
+### Tests
+- 在 `liquid_glass_ui_test.dart` 新增首次安装/升级引导全链路 Android 回归测试与经典 Material 3 窄屏高缩放（`300dp @ 1.4x`）/ 深色宽屏桌面回归测试（并补充 `rootBundle.clear()` 消除跨测试资产缓存干扰）；
+- 全量门禁在 `Flutter 3.50.1` / `Dart 3.14.0` 与 `Node 24` 下通过（Node 解析器回归测试 **36 项** + Flutter 全量单测 **214 项** 全绿，代码行覆盖率 **`87.21%`**）。
+
 ## [3.0.0-rc1] - 2026-12-01
 
 金花助手 `v3.0.0-rc1`（候选发布版 · 减弱透明路由栈稳定修复、`liquid_glass_widgets 1.24.0` 与 `Flutter 3.50.1` 工具链升级）！本版本修复 Android 端首次同意法律门禁后切换「减弱透明与动态模糊」导致界面重置回法律门禁的回归缺陷，并将底层工具链与液态玻璃引擎统一升级至最新稳定版，进入 `v3.0.0` 正式发布前的 RC 候选验收阶段。
@@ -889,7 +906,8 @@
 - 实现分学期 / 累计动态加权平均分与 GPA 演算（兼容五级制与二级制成绩）及考试倒计时智能排序。
 - 内置离线《用户服务协议》《隐私政策》《免责声明》与首次启动强制阅读知情同意门禁（`LegalGateScreen`）。
 
-[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-rc1...HEAD
+[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-rc2...HEAD
+[3.0.0-rc2]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-rc1...v3.0.0-rc2
 [3.0.0-rc1]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre4...v3.0.0-rc1
 [3.0.0-pre4]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre3...v3.0.0-pre4
 [3.0.0-pre3]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre2...v3.0.0-pre3

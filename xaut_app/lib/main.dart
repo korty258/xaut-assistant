@@ -27,15 +27,15 @@ void main() async {
     debugPrint('LegalService.runPendingWipeIfNeeded error: $e');
   }
   LegalService.registerCustomLicenses();
-  final startupState = await Future.wait<bool>([
-    LegalService.isAccepted(),
-    AppearanceProvider.loadReduceTransparency(),
-  ]);
-  final isLegalAccepted = startupState[0];
-  final reduceTransparency = startupState[1];
+  final isLegalAcceptedFuture = LegalService.isAccepted();
+  final appearanceStartupFuture = AppearanceProvider.loadStartupState();
+  final isLegalAccepted = await isLegalAcceptedFuture;
+  final appearanceStartup = await appearanceStartupFuture;
 
-  // 仅在非桌面端且未开启减弱透明时异步预热着色器，绝不在 runApp() 前阻塞首帧出窗。
-  if (!_isDesktopShaderFreePlatform && !reduceTransparency) {
+  // 仅在非桌面端、使用液态玻璃且未开启减弱透明时异步预热着色器，绝不在 runApp() 前阻塞首帧出窗。
+  if (!_isDesktopShaderFreePlatform &&
+      !appearanceStartup.reduceTransparency &&
+      appearanceStartup.uiStyle == AppUiStyle.liquidGlass) {
     unawaited(
       LiquidGlassWidgets.initialize().catchError((Object e) {
         debugPrint('LiquidGlassWidgets.initialize error: $e');
@@ -46,7 +46,9 @@ void main() async {
   runApp(
     XautApp(
       isLegalAccepted: isLegalAccepted,
-      initialReduceTransparency: reduceTransparency,
+      initialReduceTransparency: appearanceStartup.reduceTransparency,
+      initialUiStyle: appearanceStartup.uiStyle,
+      initialHasChosenUiStyle: appearanceStartup.hasChosenUiStyle,
     ),
   );
 }
@@ -54,11 +56,15 @@ void main() async {
 class XautApp extends StatelessWidget {
   final bool isLegalAccepted;
   final bool initialReduceTransparency;
+  final AppUiStyle initialUiStyle;
+  final bool initialHasChosenUiStyle;
 
   const XautApp({
     super.key,
     this.isLegalAccepted = false,
     this.initialReduceTransparency = false,
+    this.initialUiStyle = AppUiStyle.liquidGlass,
+    this.initialHasChosenUiStyle = true,
   });
 
   static ThemeData _buildTheme(Brightness brightness) {
@@ -100,6 +106,8 @@ class XautApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) => AppearanceProvider(
             initialReduceTransparency: initialReduceTransparency,
+            initialUiStyle: initialUiStyle,
+            initialHasChosenUiStyle: initialHasChosenUiStyle,
           ),
         ),
         ChangeNotifierProvider(create: (_) => ScheduleProvider()),
@@ -119,8 +127,9 @@ class XautApp extends StatelessWidget {
           builder: (context, child) => Consumer<AppearanceProvider>(
             builder: (context, appearance, innerChild) {
               final reduceTransparency = appearance.reduceTransparency;
-              final useMinimalTheme =
-                  reduceTransparency || _isDesktopShaderFreePlatform;
+              final useMinimalTheme = reduceTransparency ||
+                  appearance.isClassicUi ||
+                  _isDesktopShaderFreePlatform;
               return GlassAccessibilityScope(
                 reduceTransparency: reduceTransparency ? true : null,
                 child: GlassTheme(

@@ -249,19 +249,24 @@ class _LegalGateScreenState extends State<LegalGateScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isClassic = AppearanceProvider.isClassicUiOf(context);
     final isWide = MediaQuery.of(context).size.width >= 720;
 
     return Scaffold(
-      backgroundColor: LiquidGlassBackdrop.baseColorFor(theme.brightness),
+      backgroundColor: isClassic
+          ? theme.colorScheme.surface
+          : LiquidGlassBackdrop.baseColorFor(theme.brightness),
       appBar: widget.isGate
           ? null
           : AppBar(
-              backgroundColor: isDark
-                  ? const Color(0xFF0E162B).withValues(alpha: 0.92)
-                  : const Color(0xFFF3F7FD).withValues(alpha: 0.92),
-              surfaceTintColor: Colors.transparent,
-              elevation: 0,
-              scrolledUnderElevation: 0,
+              backgroundColor: isClassic
+                  ? null
+                  : (isDark
+                      ? const Color(0xFF0E162B).withValues(alpha: 0.92)
+                      : const Color(0xFFF3F7FD).withValues(alpha: 0.92)),
+              surfaceTintColor: isClassic ? null : Colors.transparent,
+              elevation: isClassic ? null : 0,
+              scrolledUnderElevation: isClassic ? null : 0,
               titleSpacing: 12,
               title: const Text(
                 '法律条款与合规声明',

@@ -1,7 +1,6 @@
 import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:provider/provider.dart';
 import '../providers/grades_provider.dart';
 import '../utils/date_time_utils.dart';
@@ -60,7 +59,6 @@ class GradesScreen extends StatelessWidget {
     final provider = context.watch<GradesProvider>();
     final summary = provider.summary;
     final grades = provider.filteredGrades;
-    final hasHostBackdrop = LiquidGlassChromeScope.hasHostBackdropOf(context);
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final toolbarHeight = textScale > 1.2 ? 58.0 : 52.0;
     final topClearance = LiquidGlassChromeScope.topBarClearanceOf(
@@ -71,72 +69,64 @@ class GradesScreen extends StatelessWidget {
     final isNarrow = MediaQuery.sizeOf(context).width < 360;
     final btnSize = isNarrow ? 34.0 : 38.0;
 
-    final scaffold = GlassScaffold(
-      background: hasHostBackdrop ? const SizedBox.shrink() : const LiquidGlassBackdrop(),
-      backgroundColor: LiquidGlassBackdrop.baseColorFor(theme.brightness),
-      enableBackgroundSampling: false,
-      statusBarStyle: hasHostBackdrop ? GlassStatusBarStyle.none : GlassStatusBarStyle.auto,
-      bottomEdgeFade: false,
-      appBar: GlassAppBar(
-        centerTitle: false,
-        toolbarHeight: toolbarHeight,
-        padding: EdgeInsets.symmetric(horizontal: isNarrow ? 10 : 14),
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
+    return AdaptivePageScaffold(
+      toolbarHeight: toolbarHeight,
+      glassAppBarPadding: EdgeInsets.symmetric(horizontal: isNarrow ? 10 : 14),
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '学业成绩与绩点',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            if (provider.lastSyncTime != null)
               Text(
-                '学业成绩与绩点',
+                '同步于 ${DateTimeUtils.formatShortSyncTime(provider.lastSyncTime!)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-              if (provider.lastSyncTime != null)
-                Text(
-                  '同步于 ${DateTimeUtils.formatShortSyncTime(provider.lastSyncTime!)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
-        actions: [
-          LiquidGlassSyncButton(
-            size: btnSize,
-            tooltip: '前往教务同步成绩',
-            onPressed: () {
-              unawaited(
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (context) => const WebViewLoginScreen()),
-                ),
-              );
-            },
-          ),
-          LiquidGlassMoreButton(
-            size: btnSize,
-            items: [
-              GlassMenuItem(
-                title: '清空成绩数据',
-                icon: const Icon(Icons.delete_outline, size: 18),
-                isDestructive: true,
-                onTap: () => _showClearGradesDialog(context, provider),
-              ),
-              ...buildGlassSupportMenuItems(context),
-            ],
-          ),
-        ],
       ),
+      actions: [
+        LiquidGlassSyncButton(
+          size: btnSize,
+          tooltip: '前往教务同步成绩',
+          onPressed: () {
+            unawaited(
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (context) => const WebViewLoginScreen()),
+              ),
+            );
+          },
+        ),
+        LiquidGlassMoreButton(
+          size: btnSize,
+          entries: [
+            AdaptiveMenuAction(
+              title: '清空成绩数据',
+              icon: const Icon(Icons.delete_outline, size: 18),
+              isDestructive: true,
+              onTap: () => _showClearGradesDialog(context, provider),
+            ),
+            ...buildSupportMenuEntries(context),
+          ],
+        ),
+      ],
       body: provider.isLoading
           ? const Center(child: CircularProgressIndicator())
           : provider.hasStorageError
@@ -164,9 +154,9 @@ class GradesScreen extends StatelessWidget {
                         padding: EdgeInsets.fromLTRB(24, topClearance + 16, 24, bottomClearance),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 400),
-                          child: GlassContainer.card(
+                          child: AdaptiveGlassCard(
                             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-                            shape: const LiquidRoundedSuperellipse(borderRadius: 28),
+                            borderRadius: 28,
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -229,10 +219,11 @@ class GradesScreen extends StatelessWidget {
                           SliverToBoxAdapter(
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                              child: GlassContainer.card(
+                              child: AdaptiveGlassCard(
                                 padding: EdgeInsets.zero,
-                                clipBehavior: Clip.antiAlias,
-                                shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+                                borderRadius: 24,
+                                classicColor: Colors.transparent,
+                                classicBorderColor: Colors.transparent,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
                                     gradient: LinearGradient(
@@ -502,11 +493,6 @@ class GradesScreen extends StatelessWidget {
                       ],
                     ),
     );
-
-    if (Scaffold.maybeOf(context) != null) {
-      return scaffold;
-    }
-    return Scaffold(backgroundColor: Colors.transparent, body: scaffold);
   }
 
   Widget _buildStatItem(String label, String value, {bool isLarge = false}) {

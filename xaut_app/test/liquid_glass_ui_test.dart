@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:provider/provider.dart';
@@ -19,6 +20,7 @@ import 'package:xaut_app/screens/legal_gate_screen.dart';
 import 'package:xaut_app/screens/schedule_screen.dart';
 import 'package:xaut_app/services/app_crypto_service.dart';
 import 'package:xaut_app/widgets/glass/liquid_glass_chrome.dart';
+import 'package:xaut_app/widgets/ui_style_picker_dialog.dart';
 
 Future<void> _waitForProviders(
   WidgetTester tester, {
@@ -56,6 +58,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    rootBundle.clear();
     SharedPreferences.setMockInitialValues({});
     AppCryptoService.resetForTesting();
     AppCryptoService.allowInMemoryTestKey = true;
@@ -494,6 +497,190 @@ void main() {
           isNot(GlassQuality.minimal),
         );
         expect(GlassAccessibilityData.of(gradesCtxOff).reduceTransparency, isFalse);
+        _expectNoException(tester);
+      },
+    );
+
+    testWidgets(
+      'first-install and upgrade onboarding lets user pick Classic Material 3 or Liquid Glass and switch anytime without losing state',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(412, 915));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        // 1. 首次启动未同意协议时，绝不抢占法律门禁
+        final freshStartup = await tester.runAsync(
+          () => AppearanceProvider.loadStartupState(),
+        );
+        expect(freshStartup!.hasChosenUiStyle, isFalse);
+        expect(freshStartup.uiStyle, AppUiStyle.liquidGlass);
+
+        await tester.pumpWidget(
+          const XautApp(
+            isLegalAccepted: false,
+            initialHasChosenUiStyle: false,
+          ),
+        );
+        for (int i = 0; i < 15; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+          if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+        }
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        await _settleBounded(tester);
+        expect(find.byType(LegalGateScreen), findsOneWidget);
+        expect(find.byType(UiStylePickerDialog), findsNothing);
+
+        // 2. 同意法律门禁进入 HomeScreen 后，自动弹出一次风格选择引导弹窗
+        final legalCtx = tester.element(find.byType(LegalGateScreen));
+        Navigator.of(legalCtx).pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+        );
+        // 等待 HomeScreen 与各 Provider 完成异步初始化并弹出首帧引导弹窗
+        for (int i = 0; i < 15; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+          if (find.byType(UiStylePickerDialog).evaluate().isNotEmpty) break;
+        }
+        await _settleBounded(tester);
+        expect(find.byType(LegalGateScreen), findsNothing);
+        expect(find.byType(UiStylePickerDialog), findsOneWidget);
+        expect(find.text('选择你喜欢的界面风格'), findsOneWidget);
+
+        // 3. 选择「经典样式（原 UI）」并确认，验证持久化且切为原生 NavigationBar
+        await tester.tap(find.text('经典样式（原 UI）'));
+        await _settleBounded(tester);
+        await tester.tap(find.text('开始使用'));
+        await _settleBounded(tester);
+
+        expect(find.byType(UiStylePickerDialog), findsNothing);
+        expect(find.byType(LegalGateScreen), findsNothing);
+        expect(find.byType(NavigationBar), findsOneWidget);
+        expect(find.byType(GlassTabBar), findsNothing);
+        final savedAfterOnboarding = await tester.runAsync(
+          () => AppearanceProvider.loadStartupState(),
+        );
+        expect(savedAfterOnboarding!.hasChosenUiStyle, isTrue);
+        expect(savedAfterOnboarding.uiStyle, AppUiStyle.classicMaterial);
+
+        // 4. 在经典模式下切换至考试 Tab，并打开原生 PopupMenuButton 验证菜单项
+        await tester.tap(
+          find.descendant(of: find.byType(NavigationBar), matching: find.text('考试')).first,
+        );
+        await _settleBounded(tester);
+        expect(find.text('考试安排与考场'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('更多操作').first);
+        await _settleBounded(tester);
+        expect(find.text('切换界面风格'), findsOneWidget);
+        // 经典模式下隐藏仅针对液态玻璃的「减弱透明与动态模糊」
+        expect(find.text('减弱透明与动态模糊'), findsNothing);
+
+        // 5. 菜单内切回「液态玻璃（新）」，验证仍停留在考试 Tab 且不重置法律门禁
+        await tester.tap(find.text('切换界面风格'));
+        await _settleBounded(tester);
+        expect(find.byType(UiStylePickerDialog), findsOneWidget);
+        await tester.tap(find.text('液态玻璃（新）'));
+        await _settleBounded(tester);
+        await tester.tap(find.text('应用风格'));
+        await _settleBounded(tester);
+
+        expect(find.byType(LegalGateScreen), findsNothing);
+        expect(find.byType(GlassTabBar), findsOneWidget);
+        expect(find.byType(NavigationBar), findsNothing);
+        expect(find.text('考试安排与考场'), findsOneWidget);
+        final savedGlass = await tester.runAsync(
+          () => AppearanceProvider.loadSavedUiStyle(),
+        );
+        expect(savedGlass, AppUiStyle.liquidGlass);
+        _expectNoException(tester);
+      },
+    );
+
+    testWidgets(
+      'Classic Material 3 UI renders all 3 tabs, bottom sheet, and wide desktop controls cleanly without overflow',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(300, 740));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final seeded = await seedAllProviders(tester);
+        final appearance = AppearanceProvider(
+          initialUiStyle: AppUiStyle.classicMaterial,
+          initialHasChosenUiStyle: true,
+        );
+
+        await tester.pumpWidget(
+          buildTestApp(
+            schedule: seeded.schedule,
+            grades: seeded.grades,
+            exams: seeded.exams,
+            appearance: appearance,
+            brightness: Brightness.light,
+            textScale: 1.4,
+          ),
+        );
+        await _settleBounded(tester);
+
+        expect(find.byType(NavigationBar), findsOneWidget);
+        expect(find.byType(GlassTabBar), findsNothing);
+        expect(find.byType(AppBar), findsOneWidget);
+        expect(find.text('仅本周'), findsOneWidget);
+        _expectNoException(tester);
+
+        // 切换至成绩与考试页，核验经典卡片、无溢出与零座位号红线
+        await tester.tap(
+          find.descendant(of: find.byType(NavigationBar), matching: find.text('成绩')).first,
+        );
+        await _settleBounded(tester);
+        expect(find.text('学业成绩与绩点'), findsOneWidget);
+        expect(find.text('编译原理'), findsOneWidget);
+        _expectNoException(tester);
+
+        await tester.tap(
+          find.descendant(of: find.byType(NavigationBar), matching: find.text('考试')).first,
+        );
+        await _settleBounded(tester);
+        expect(find.text('考试安排与考场'), findsOneWidget);
+        expect(find.textContaining('座位号'), findsNothing);
+        _expectNoException(tester);
+
+        // 切回宽屏桌面（1.0x 缩放）验证经典周次翻页胶囊与原生 BottomSheet
+        await tester.binding.setSurfaceSize(const Size(1024, 768));
+        await tester.pumpWidget(
+          buildTestApp(
+            schedule: seeded.schedule,
+            grades: seeded.grades,
+            exams: seeded.exams,
+            appearance: appearance,
+            brightness: Brightness.dark,
+            textScale: 1.0,
+          ),
+        );
+        await _settleBounded(tester);
+        await tester.tap(
+          find.descendant(of: find.byType(NavigationBar), matching: find.text('课表')).first,
+        );
+        await _settleBounded(tester);
+        await tester.tap(find.byTooltip('下一周'));
+        await _settleBounded(tester);
+        expect(seeded.schedule.currentWeek, 13);
+        expect(find.text('回到本周'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('选择教学周次'));
+        await _settleBounded(tester);
+        expect(find.text('切换教学周次'), findsOneWidget);
+        await tester.tap(find.text('第 12 周').last);
+        await _settleBounded(tester);
+        expect(seeded.schedule.currentWeek, 12);
+
+        // 验证 resetToDefault 会重置风格与引导标志
+        appearance.resetToDefault();
+        expect(appearance.uiStyle, AppUiStyle.liquidGlass);
+        expect(appearance.hasChosenUiStyle, isFalse);
         _expectNoException(tester);
       },
     );
