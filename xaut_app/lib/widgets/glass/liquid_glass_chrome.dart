@@ -4,15 +4,64 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../providers/appearance_provider.dart';
 import '../diagnostics_dialog.dart';
+import '../ui_style_picker_dialog.dart';
 
-/// 供三大主页面 `GlassPullDownButton` 复用的支持与合规菜单项。
-List<Widget> buildGlassSupportMenuItems(BuildContext context) {
+/// 跨风格菜单条目基类（液态玻璃模式渲染为 `GlassMenuItem`，经典模式渲染为原生 `PopupMenuItem`）。
+sealed class AdaptiveMenuEntry {
+  const AdaptiveMenuEntry();
+}
+
+/// 菜单分割线。
+class AdaptiveMenuDivider extends AdaptiveMenuEntry {
+  const AdaptiveMenuDivider();
+}
+
+/// 菜单操作项。
+class AdaptiveMenuAction extends AdaptiveMenuEntry {
+  final String title;
+  final Widget icon;
+  final Widget? trailing;
+  final bool isDestructive;
+  final bool? semanticsChecked;
+  final VoidCallback onTap;
+
+  const AdaptiveMenuAction({
+    required this.title,
+    required this.icon,
+    required this.onTap,
+    this.trailing,
+    this.isDestructive = false,
+    this.semanticsChecked,
+  });
+}
+
+/// 供三大主页面「更多操作」菜单复用的外观、支持与合规菜单项。
+List<AdaptiveMenuEntry> buildSupportMenuEntries(BuildContext context) {
   final appearance = AppearanceProvider.maybeWatch(context);
   final theme = Theme.of(context);
+  final isClassic = appearance?.isClassicUi ?? false;
+
   return [
-    const GlassMenuDivider(),
+    const AdaptiveMenuDivider(),
     if (appearance != null)
-      GlassMenuItem(
+      AdaptiveMenuAction(
+        title: '切换界面风格',
+        icon: Icon(
+          isClassic ? Icons.auto_awesome_outlined : Icons.layers_outlined,
+          size: 18,
+        ),
+        trailing: Text(
+          isClassic ? '经典' : '液态玻璃',
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        onTap: () => unawaited(UiStylePickerDialog.show(context)),
+      ),
+    if (appearance != null && !isClassic)
+      AdaptiveMenuAction(
         title: '减弱透明与动态模糊',
         icon: Icon(
           appearance.reduceTransparency
@@ -51,7 +100,7 @@ List<Widget> buildGlassSupportMenuItems(BuildContext context) {
             );
         },
       ),
-    GlassMenuItem(
+    AdaptiveMenuAction(
       title: '查看诊断摘要',
       icon: const Icon(Icons.bug_report_outlined, size: 18),
       onTap: () => DiagnosticsDialog.handleSupportMenuSelection(
@@ -59,7 +108,7 @@ List<Widget> buildGlassSupportMenuItems(BuildContext context) {
         DiagnosticsDialog.menuActionDiagnostics,
       ),
     ),
-    GlassMenuItem(
+    AdaptiveMenuAction(
       title: '关于与法律条款',
       icon: const Icon(Icons.policy_outlined, size: 18),
       onTap: () => DiagnosticsDialog.handleSupportMenuSelection(
@@ -70,7 +119,7 @@ List<Widget> buildGlassSupportMenuItems(BuildContext context) {
   ];
 }
 
-/// 顶栏统一圆形液态玻璃同步按钮（带 Tooltip 与触感形变）。
+/// 顶栏统一同步按钮（液态玻璃模式为圆形折射按钮，经典模式为原生 Material `IconButton`）。
 class LiquidGlassSyncButton extends StatelessWidget {
   final String tooltip;
   final VoidCallback onPressed;
@@ -86,6 +135,13 @@ class LiquidGlassSyncButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (AppearanceProvider.isClassicUiOf(context)) {
+      return IconButton(
+        icon: const Icon(Icons.sync_rounded),
+        tooltip: tooltip,
+        onPressed: onPressed,
+      );
+    }
     return Tooltip(
       message: tooltip,
       child: GlassIconButton(
@@ -100,15 +156,15 @@ class LiquidGlassSyncButton extends StatelessWidget {
   }
 }
 
-/// 顶栏统一液态玻璃「更多操作」下拉菜单按钮（保留 `Icons.more_vert` 与 `更多操作` Tooltip）。
+/// 顶栏统一「更多操作」下拉菜单按钮（保留 `Icons.more_vert` 与 `更多操作` Tooltip）。
 class LiquidGlassMoreButton extends StatelessWidget {
-  final List<Widget> items;
+  final List<AdaptiveMenuEntry> entries;
   final double size;
   final double menuWidth;
 
   const LiquidGlassMoreButton({
     super.key,
-    required this.items,
+    required this.entries,
     this.size = 38.0,
     this.menuWidth = 240.0,
   });
@@ -116,6 +172,72 @@ class LiquidGlassMoreButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (AppearanceProvider.isClassicUiOf(context)) {
+      final actions = <int, AdaptiveMenuAction>{};
+      final popupItems = <PopupMenuEntry<int>>[];
+      var actionId = 0;
+
+      for (final entry in entries) {
+        switch (entry) {
+          case AdaptiveMenuDivider():
+            popupItems.add(const PopupMenuDivider(height: 8));
+          case AdaptiveMenuAction():
+            final id = actionId++;
+            actions[id] = entry;
+            final fgColor = entry.isDestructive
+                ? theme.colorScheme.error
+                : theme.colorScheme.onSurface;
+            popupItems.add(
+              PopupMenuItem<int>(
+                value: id,
+                child: Row(
+                  children: [
+                    IconTheme(
+                      data: IconThemeData(color: fgColor, size: 18),
+                      child: entry.icon,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        entry.title,
+                        style: TextStyle(color: fgColor, fontSize: 13.5),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (entry.trailing != null) ...[
+                      const SizedBox(width: 8),
+                      entry.trailing!,
+                    ],
+                  ],
+                ),
+              ),
+            );
+        }
+      }
+
+      return PopupMenuButton<int>(
+        tooltip: '更多操作',
+        icon: const Icon(Icons.more_vert),
+        onSelected: (id) => actions[id]?.onTap(),
+        itemBuilder: (_) => popupItems,
+      );
+    }
+
+    final glassItems = <Widget>[
+      for (final entry in entries)
+        switch (entry) {
+          AdaptiveMenuDivider() => const GlassMenuDivider(),
+          AdaptiveMenuAction() => GlassMenuItem(
+              title: entry.title,
+              icon: entry.icon,
+              trailing: entry.trailing,
+              isDestructive: entry.isDestructive,
+              semanticsChecked: entry.semanticsChecked,
+              onTap: entry.onTap,
+            ),
+        },
+    ];
+
     return Tooltip(
       message: '更多操作',
       child: GlassPullDownButton(
@@ -129,8 +251,120 @@ class LiquidGlassMoreButton extends StatelessWidget {
         buttonWidth: size,
         buttonHeight: size,
         menuWidth: menuWidth,
-        items: items,
+        items: glassItems,
       ),
+    );
+  }
+}
+
+/// 跨风格主页面脚手架（液态玻璃模式使用 `GlassScaffold` + `GlassAppBar`，经典模式使用原生 `Scaffold` + `AppBar`）。
+class AdaptivePageScaffold extends StatelessWidget {
+  final Widget title;
+  final List<Widget> actions;
+  final Widget body;
+  final double toolbarHeight;
+  final EdgeInsetsGeometry? glassAppBarPadding;
+
+  const AdaptivePageScaffold({
+    super.key,
+    required this.title,
+    required this.actions,
+    required this.body,
+    this.toolbarHeight = 52.0,
+    this.glassAppBarPadding,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isClassic = AppearanceProvider.isClassicUiOf(context);
+
+    if (isClassic) {
+      return Scaffold(
+        appBar: AppBar(
+          centerTitle: false,
+          toolbarHeight: toolbarHeight,
+          titleSpacing: 14,
+          title: title,
+          actions: actions,
+        ),
+        body: body,
+      );
+    }
+
+    final hasHostBackdrop = LiquidGlassChromeScope.hasHostBackdropOf(context);
+    final scaffold = GlassScaffold(
+      background:
+          hasHostBackdrop ? const SizedBox.shrink() : const LiquidGlassBackdrop(),
+      backgroundColor: LiquidGlassBackdrop.baseColorFor(theme.brightness),
+      enableBackgroundSampling: false,
+      statusBarStyle:
+          hasHostBackdrop ? GlassStatusBarStyle.none : GlassStatusBarStyle.auto,
+      bottomEdgeFade: false,
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: toolbarHeight,
+        padding: glassAppBarPadding ?? const EdgeInsets.symmetric(horizontal: 12),
+        title: title,
+        actions: actions,
+      ),
+      body: body,
+    );
+
+    if (hasHostBackdrop || Scaffold.maybeOf(context) != null) return scaffold;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: scaffold,
+    );
+  }
+}
+
+/// 跨风格重点卡片容器（空态引导、成绩汇总等）：液态玻璃模式走 `GlassContainer.card`，经典模式走原生 Material 3 卡片。
+class AdaptiveGlassCard extends StatelessWidget {
+  final Widget child;
+  final double? width;
+  final EdgeInsetsGeometry padding;
+  final double borderRadius;
+  final Color? glassColor;
+  final Color? classicColor;
+  final Color? classicBorderColor;
+
+  const AdaptiveGlassCard({
+    super.key,
+    required this.child,
+    this.width,
+    this.padding = const EdgeInsets.all(20),
+    this.borderRadius = 24.0,
+    this.glassColor,
+    this.classicColor,
+    this.classicBorderColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (AppearanceProvider.isClassicUiOf(context)) {
+      return Container(
+        width: width,
+        padding: padding,
+        decoration: BoxDecoration(
+          color: classicColor ?? theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: classicBorderColor ??
+                theme.colorScheme.outlineVariant.withValues(alpha: 0.65),
+          ),
+        ),
+        child: child,
+      );
+    }
+
+    return GlassContainer.card(
+      width: width,
+      padding: padding,
+      shape: LiquidRoundedSuperellipse(borderRadius: borderRadius),
+      color: glassColor,
+      child: child,
     );
   }
 }
@@ -159,18 +393,24 @@ class LiquidGlassChromeScope extends InheritedWidget {
     return maybeOf(context)?.hasBottomTabBar ?? false;
   }
 
-  /// 计算顶部 `GlassAppBar` 所需的起始留白高度（状态栏 + 工具栏 + 微调间距）。
+  /// 计算顶部 `GlassAppBar` 所需的起始留白高度（经典模式下原生 `AppBar` 已占位，返回 `0`）。
   static double topBarClearanceOf(
     BuildContext context, {
     double toolbarHeight = 52.0,
     double extra = 4.0,
   }) {
+    if (AppearanceProvider.isClassicUiOf(context)) {
+      return 0.0;
+    }
     return MediaQuery.paddingOf(context).top + toolbarHeight + extra;
   }
 
-  /// 计算滚动内容在底部浮动 `GlassTabBar.bottom` 之上的安全留白，保证末项不被底栏遮挡。
+  /// 计算滚动内容在底部浮动 `GlassTabBar.bottom` 之上的安全留白（经典模式贴底 `NavigationBar` 仅需常规 16dp 底部间距）。
   static double bottomBarClearanceOf(BuildContext context) {
     final safeBottom = MediaQuery.paddingOf(context).bottom;
+    if (AppearanceProvider.isClassicUiOf(context)) {
+      return safeBottom + 16.0;
+    }
     final hasTabBar = hasBottomTabBarOf(context);
     return safeBottom + (hasTabBar ? 104.0 : 24.0);
   }
@@ -182,11 +422,7 @@ class LiquidGlassChromeScope extends InheritedWidget {
   }
 }
 
-/// 液态玻璃主题下的双色环境光幕背景。
-///
-/// 在浅色与深色模式下分别提供柔和但富有色彩层次的弥散光晕，使上方悬浮的
-/// `GlassAppBar`、`GlassTabBar.bottom` 与 `GlassContainer.card` 产生真实的折射与高光过渡，
-/// 同时维持前景文字的高可读对比度。
+/// 液态玻璃主题下的双色环境光幕背景（经典模式下自动退化为原生 Material 3 纯色底板）。
 class LiquidGlassBackdrop extends StatelessWidget {
   const LiquidGlassBackdrop({super.key});
 
@@ -199,7 +435,12 @@ class LiquidGlassBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final theme = Theme.of(context);
+    if (AppearanceProvider.isClassicUiOf(context)) {
+      return ColoredBox(color: theme.colorScheme.surface);
+    }
+
+    final brightness = theme.brightness;
     final isDark = brightness == Brightness.dark;
     final reduceTransparency =
         GlassAccessibilityData.of(context).reduceTransparency;
@@ -302,10 +543,7 @@ class _AmbientGlowOrb extends StatelessWidget {
   }
 }
 
-/// 面向滚动列表项的轻量玻璃质感实体卡片（零单卡片段着色器，保证列表 60/120fps 顺滑）。
-///
-/// 遵循 `liquid_glass_widgets` 架构规范：列表内容卡片采用半透明实体表面 + 高光细描边，
-/// 避免在长列表中堆叠重型折射层造成掉帧或与顶/底栏产生双重折射。
+/// 面向滚动列表项的轻量玻璃质感实体卡片（经典模式下自动切换为原生 Material 3 扁平卡片）。
 class LiquidGlassSurfaceCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? margin;
@@ -328,6 +566,24 @@ class LiquidGlassSurfaceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+
+    if (AppearanceProvider.isClassicUiOf(context)) {
+      return Container(
+        margin: margin,
+        padding: padding,
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: borderColor ??
+                theme.colorScheme.outlineVariant.withValues(alpha: 0.65),
+            width: borderWidth,
+          ),
+        ),
+        child: child,
+      );
+    }
+
     final reduceTransparency =
         GlassAccessibilityData.of(context).reduceTransparency;
 
@@ -371,14 +627,7 @@ class LiquidGlassSurfaceCard extends StatelessWidget {
   }
 }
 
-/// 通用液态玻璃弹窗容器。
-///
-/// - 默认使用 `GlassContainer.card(useOwnLayer: true)` + `InheritedGlassSurfaceStyle.solid`
-///   提供与全站 Liquid Glass 一致的通透圆角超椭圆视觉；
-/// - 当弹窗位于原生 WebView `PlatformView` 上方时，传 `useSolidSurface: true` 启用零背景采样的
-///   高对比实心超椭圆表面，避免 Windows WebView2 HWND 空洞或 Android Impeller 纹理闪烁；
-/// - 支持标准 `icon / title / content / actions` 布局以及全自定义 `child` 模式，内置滚动与
-///   右对齐 `Wrap` 操作区，兼容 `300dp` 窄屏与 `1.5x` 字体缩放。
+/// 通用跨风格弹窗容器（液态玻璃模式使用 `GlassContainer.card` / 超椭圆实心表面，经典模式使用原生 Material 3 `Dialog`）。
 class LiquidGlassDialog extends StatelessWidget {
   final Widget? icon;
   final Widget? title;
@@ -472,6 +721,7 @@ class LiquidGlassDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isClassic = AppearanceProvider.isClassicUiOf(context);
 
     final innerContent = Material(
       type: MaterialType.transparency,
@@ -484,6 +734,21 @@ class LiquidGlassDialog extends StatelessWidget {
             )
           : _buildStandardBody(context),
     );
+
+    if (isClassic) {
+      return Dialog(
+        backgroundColor: theme.colorScheme.surfaceContainerHigh,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: innerContent,
+        ),
+      );
+    }
 
     final reduceTransparency =
         GlassAccessibilityData.of(context).reduceTransparency;

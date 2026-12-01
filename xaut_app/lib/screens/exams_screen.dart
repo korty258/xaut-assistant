@@ -1,7 +1,6 @@
 import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:provider/provider.dart';
 import '../models/exam.dart';
 import '../providers/exams_provider.dart';
@@ -69,7 +68,6 @@ class ExamsScreen extends StatelessWidget {
     final provider = context.watch<ExamsProvider>();
     final exams = provider.exams;
     final now = provider.now;
-    final hasHostBackdrop = LiquidGlassChromeScope.hasHostBackdropOf(context);
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final toolbarHeight = textScale > 1.2 ? 58.0 : 52.0;
     final topClearance = LiquidGlassChromeScope.topBarClearanceOf(
@@ -80,103 +78,95 @@ class ExamsScreen extends StatelessWidget {
     final isNarrow = MediaQuery.sizeOf(context).width < 360;
     final btnSize = isNarrow ? 34.0 : 38.0;
 
-    final scaffold = GlassScaffold(
-      background: hasHostBackdrop ? const SizedBox.shrink() : const LiquidGlassBackdrop(),
-      backgroundColor: LiquidGlassBackdrop.baseColorFor(theme.brightness),
-      enableBackgroundSampling: false,
-      statusBarStyle: hasHostBackdrop ? GlassStatusBarStyle.none : GlassStatusBarStyle.auto,
-      bottomEdgeFade: false,
-      appBar: GlassAppBar(
-        centerTitle: false,
-        toolbarHeight: toolbarHeight,
-        padding: EdgeInsets.symmetric(horizontal: isNarrow ? 10 : 14),
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '考试安排与考场',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  if (exams.isNotEmpty && provider.upcomingCount > 0) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer.withValues(
-                          alpha: isDark ? 0.75 : 0.88,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        '待考 ${provider.upcomingCount}',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              if (provider.lastSyncTime != null)
+    return AdaptivePageScaffold(
+      toolbarHeight: toolbarHeight,
+      glassAppBarPadding: EdgeInsets.symmetric(horizontal: isNarrow ? 10 : 14),
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  '同步于 ${DateTimeUtils.formatShortSyncTime(provider.lastSyncTime!)}',
+                  '考试安排与考场',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
-                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.onSurface,
                   ),
                 ),
-            ],
-          ),
-        ),
-        actions: [
-          LiquidGlassSyncButton(
-            size: btnSize,
-            tooltip: '前往教务同步考试安排',
-            onPressed: () {
-              unawaited(
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (context) => const WebViewLoginScreen()),
+                if (exams.isNotEmpty && provider.upcomingCount > 0) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primaryContainer.withValues(
+                        alpha: isDark ? 0.75 : 0.88,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '待考 ${provider.upcomingCount}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (provider.lastSyncTime != null)
+              Text(
+                '同步于 ${DateTimeUtils.formatShortSyncTime(provider.lastSyncTime!)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
-              );
-            },
-          ),
-          LiquidGlassMoreButton(
-            size: btnSize,
-            items: [
-              GlassMenuItem(
-                title: '导出至系统日历 (.ics)',
-                icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                onTap: () => unawaited(CalendarExportDialog.show(context, preferExams: true)),
               ),
-              const GlassMenuDivider(),
-              GlassMenuItem(
-                title: '清空考试数据',
-                icon: const Icon(Icons.delete_outline, size: 18),
-                isDestructive: true,
-                onTap: () => _showClearExamsDialog(context, provider),
-              ),
-              ...buildGlassSupportMenuItems(context),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
+      actions: [
+        LiquidGlassSyncButton(
+          size: btnSize,
+          tooltip: '前往教务同步考试安排',
+          onPressed: () {
+            unawaited(
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (context) => const WebViewLoginScreen()),
+              ),
+            );
+          },
+        ),
+        LiquidGlassMoreButton(
+          size: btnSize,
+          entries: [
+            AdaptiveMenuAction(
+              title: '导出至系统日历 (.ics)',
+              icon: const Icon(Icons.calendar_month_rounded, size: 18),
+              onTap: () => unawaited(CalendarExportDialog.show(context, preferExams: true)),
+            ),
+            const AdaptiveMenuDivider(),
+            AdaptiveMenuAction(
+              title: '清空考试数据',
+              icon: const Icon(Icons.delete_outline, size: 18),
+              isDestructive: true,
+              onTap: () => _showClearExamsDialog(context, provider),
+            ),
+            ...buildSupportMenuEntries(context),
+          ],
+        ),
+      ],
       body: provider.isLoading
           ? const Center(child: CircularProgressIndicator())
           : provider.hasStorageError
@@ -204,9 +194,9 @@ class ExamsScreen extends StatelessWidget {
                         padding: EdgeInsets.fromLTRB(24, topClearance + 16, 24, bottomClearance),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 400),
-                          child: GlassContainer.card(
+                          child: AdaptiveGlassCard(
                             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-                            shape: const LiquidRoundedSuperellipse(borderRadius: 28),
+                            borderRadius: 28,
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -499,11 +489,6 @@ class ExamsScreen extends StatelessWidget {
                       },
                     ),
     );
-
-    if (Scaffold.maybeOf(context) != null) {
-      return scaffold;
-    }
-    return Scaffold(backgroundColor: Colors.transparent, body: scaffold);
   }
 
   void _showClearExamsDialog(BuildContext context, ExamsProvider provider) {

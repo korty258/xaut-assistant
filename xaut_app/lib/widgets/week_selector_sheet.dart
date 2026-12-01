@@ -2,6 +2,7 @@ import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import '../providers/appearance_provider.dart';
 import '../providers/schedule_provider.dart';
 import 'glass/liquid_glass_chrome.dart';
 
@@ -34,6 +35,33 @@ class WeekSelectorSheet extends StatelessWidget {
     required ScheduleProvider provider,
     required VoidCallback onCalibrateRequested,
   }) {
+    Widget buildSheet() => WeekSelectorSheet(
+          currentWeek: provider.currentWeek,
+          actualCurrentWeek: provider.actualCurrentWeek,
+          hasSemesterStart: provider.hasSemesterStart,
+          semesterStartDate: provider.semesterStartDate,
+          semesterName: provider.semesterName,
+          totalWeeks: provider.maxWeeks,
+          onWeekSelected: (w) => provider.setCurrentWeek(w),
+          onResetToActualWeek: () => provider.resetToActualCurrentWeek(),
+          onCalibratePressed: onCalibrateRequested,
+        );
+
+    if (AppearanceProvider.readIsClassicUi(context)) {
+      unawaited(
+        showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          builder: (_) => buildSheet(),
+        ),
+      );
+      return;
+    }
+
     unawaited(
       GlassModalSheet.show<void>(
         context: context,
@@ -43,17 +71,7 @@ class WeekSelectorSheet extends StatelessWidget {
           surfaceStyle: GlassSurfaceStyle.solid,
           child: Material(
             type: MaterialType.transparency,
-            child: WeekSelectorSheet(
-              currentWeek: provider.currentWeek,
-              actualCurrentWeek: provider.actualCurrentWeek,
-              hasSemesterStart: provider.hasSemesterStart,
-              semesterStartDate: provider.semesterStartDate,
-              semesterName: provider.semesterName,
-              totalWeeks: provider.maxWeeks,
-              onWeekSelected: (w) => provider.setCurrentWeek(w),
-              onResetToActualWeek: () => provider.resetToActualCurrentWeek(),
-              onCalibratePressed: onCalibrateRequested,
-            ),
+            child: buildSheet(),
           ),
         ),
       ),
