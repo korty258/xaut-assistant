@@ -26,7 +26,7 @@
 
 为与 GitHub Actions CI 保持一致，建议使用以下版本：
 
-- **Flutter**：`3.47.8`（`Dart 3.13.7`）
+- **Flutter**：`3.50.1`（`Dart 3.14.0`）
 - **Node.js**：`24.x`（用于运行强智 DOM 解析器回归测试）
 - **Java**：JDK 17（如需本地编译 Android APK）
 

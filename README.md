@@ -90,8 +90,8 @@ xaut-assistant/
 ## 🚀 编译与本地运行（面向开发者）
 
 ### 源码构建环境要求
-- [Flutter SDK](https://flutter.dev/) (>= 3.47.0，CI 固定为 3.47.8)
-- [Dart SDK](https://dart.dev/) (>= 3.13.7)
+- [Flutter SDK](https://flutter.dev/) (>= 3.50.0，CI 固定为 3.50.1)
+- [Dart SDK](https://dart.dev/) (>= 3.14.0)
 - **Windows 构建**：Visual Studio 2022 (包含 C++ 桌面开发套件，需勾选“使用 C++ 的桌面开发”及 C++ ATL / MFC 组件)
 - **Android 构建**：Android SDK (API 34+) 及 Android NDK (r28+)
 

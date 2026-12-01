@@ -307,7 +307,8 @@ void main() {
       expect(rawExams, isNotNull);
       expect(rawExams!.startsWith(AppCryptoService.envelopePrefix), isTrue);
       expect(rawExams.contains('概率论与数理统计'), isFalse);
-      expect(rawExams.contains('028'), isFalse);
+      expect(rawExams.contains('MATH201'), isFalse);
+      expect(rawExams.contains('教5-101'), isFalse);
     });
 
     test('StorageService.loadCourses rethrows CryptoException when ciphertext is corrupted', () async {

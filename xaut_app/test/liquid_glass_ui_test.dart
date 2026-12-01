@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -14,6 +15,7 @@ import 'package:xaut_app/providers/schedule_provider.dart';
 import 'package:xaut_app/screens/exams_screen.dart';
 import 'package:xaut_app/screens/grades_screen.dart';
 import 'package:xaut_app/screens/home_screen.dart';
+import 'package:xaut_app/screens/legal_gate_screen.dart';
 import 'package:xaut_app/screens/schedule_screen.dart';
 import 'package:xaut_app/services/app_crypto_service.dart';
 import 'package:xaut_app/widgets/glass/liquid_glass_chrome.dart';
@@ -170,34 +172,37 @@ void main() {
         ChangeNotifierProvider<GradesProvider>.value(value: grades),
         ChangeNotifierProvider<ExamsProvider>.value(value: exams),
       ],
-      child: Consumer<AppearanceProvider>(
-        builder: (context, appAppearance, _) {
-          final reduceTransparency = appAppearance.reduceTransparency;
-          return LiquidGlassWidgets.wrap(
-            adaptiveQuality: false,
-            respectSystemAccessibility: true,
-            brightnessResolver: Theme.maybeBrightnessOf,
-            theme: reduceTransparency
-                ? const GlassThemeData.minimal()
-                : const GlassThemeData(),
-            child: MaterialApp(
-              theme: ThemeData(useMaterial3: true, colorScheme: colorScheme),
-              builder: (context, child) => MediaQuery(
+      child: LiquidGlassWidgets.wrap(
+        adaptiveQuality: false,
+        respectSystemAccessibility: true,
+        brightnessResolver: Theme.maybeBrightnessOf,
+        child: MaterialApp(
+          theme: ThemeData(useMaterial3: true, colorScheme: colorScheme),
+          builder: (context, child) => Consumer<AppearanceProvider>(
+            builder: (context, appAppearance, innerChild) {
+              final reduceTransparency = appAppearance.reduceTransparency;
+              return MediaQuery(
                 data: MediaQuery.of(context).copyWith(
                   textScaler: TextScaler.linear(textScale),
                 ),
                 child: GlassAccessibilityScope(
                   reduceTransparency: reduceTransparency ? true : null,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: child ?? const SizedBox.shrink(),
+                  child: GlassTheme(
+                    data: reduceTransparency
+                        ? const GlassThemeData.minimal()
+                        : const GlassThemeData(),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: innerChild ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
-              ),
-              home: const HomeScreen(),
-            ),
-          );
-        },
+              );
+            },
+            child: child,
+          ),
+          home: const HomeScreen(),
+        ),
       ),
     );
   }
@@ -431,5 +436,66 @@ void main() {
       expect(find.byType(ExamsScreen, skipOffstage: false), findsOneWidget);
       _expectNoException(tester);
     });
+
+    testWidgets(
+      'toggling reduce transparency on Android never remounts MaterialApp or resets back to LegalGateScreen',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(412, 915));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        // 模拟首次启动（isLegalAccepted=false）进入法律门禁，同意后通过 pushReplacement 进入 HomeScreen
+        await tester.pumpWidget(const XautApp(isLegalAccepted: false));
+        await _settleBounded(tester);
+        expect(find.byType(LegalGateScreen), findsOneWidget);
+        expect(find.byType(HomeScreen), findsNothing);
+
+        final legalCtx = tester.element(find.byType(LegalGateScreen));
+        Navigator.of(legalCtx).pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+        );
+        await _settleBounded(tester);
+        expect(find.byType(LegalGateScreen), findsNothing);
+        expect(find.byType(HomeScreen), findsOneWidget);
+
+        // 切换至成绩 Tab，验证切换「减弱透明与动态模糊」时路由栈与 Tab 状态均不丢失
+        await tester.tap(
+          find.descendant(of: find.byType(GlassTabBar), matching: find.text('成绩')).first,
+        );
+        await _settleBounded(tester);
+        expect(find.text('学业成绩与绩点'), findsOneWidget);
+
+        // 1. 开启「减弱透明与动态模糊」
+        await tester.tap(find.byTooltip('更多操作').first);
+        await _settleBounded(tester);
+        await tester.tap(find.text('减弱透明与动态模糊'));
+        await _settleBounded(tester);
+
+        expect(find.byType(LegalGateScreen), findsNothing);
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(find.text('学业成绩与绩点'), findsOneWidget);
+        final gradesCtxOn = tester.element(find.byType(GradesScreen));
+        expect(GlassTheme.of(gradesCtxOn).data.light.quality, GlassQuality.minimal);
+        expect(GlassAccessibilityData.of(gradesCtxOn).reduceTransparency, isTrue);
+        _expectNoException(tester);
+
+        // 2. 再次关闭「减弱透明与动态模糊」恢复标准模式
+        await tester.tap(find.byTooltip('更多操作').first);
+        await _settleBounded(tester);
+        await tester.tap(find.text('减弱透明与动态模糊'));
+        await _settleBounded(tester);
+
+        expect(find.byType(LegalGateScreen), findsNothing);
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(find.text('学业成绩与绩点'), findsOneWidget);
+        final gradesCtxOff = tester.element(find.byType(GradesScreen));
+        expect(
+          GlassTheme.of(gradesCtxOff).data.light.quality,
+          isNot(GlassQuality.minimal),
+        );
+        expect(GlassAccessibilityData.of(gradesCtxOff).reduceTransparency, isFalse);
+        _expectNoException(tester);
+      },
+    );
   });
 }
