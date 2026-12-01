@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../../providers/schedule_provider.dart';
 import '../week_selector_sheet.dart';

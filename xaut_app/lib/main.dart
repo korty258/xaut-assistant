@@ -1,5 +1,6 @@
 import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:provider/provider.dart';
@@ -105,37 +106,38 @@ class XautApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => GradesProvider()),
         ChangeNotifierProvider(create: (_) => ExamsProvider()),
       ],
-      child: Consumer<AppearanceProvider>(
-        builder: (context, appearance, _) {
-          final reduceTransparency = appearance.reduceTransparency;
-          final useMinimalTheme =
-              reduceTransparency || _isDesktopShaderFreePlatform;
-          return LiquidGlassWidgets.wrap(
-            adaptiveQuality: !useMinimalTheme,
-            respectSystemAccessibility: true,
-            brightnessResolver: Theme.maybeBrightnessOf,
-            theme: useMinimalTheme
-                ? const GlassThemeData.minimal()
-                : const GlassThemeData(),
-            child: MaterialApp(
-              title: '金花助手',
-              debugShowCheckedModeBanner: false,
-              theme: _buildTheme(Brightness.light),
-              darkTheme: _buildTheme(Brightness.dark),
-              themeMode: ThemeMode.system,
-              builder: (context, child) => GlassAccessibilityScope(
+      child: LiquidGlassWidgets.wrap(
+        adaptiveQuality: !_isDesktopShaderFreePlatform,
+        respectSystemAccessibility: true,
+        brightnessResolver: Theme.maybeBrightnessOf,
+        child: MaterialApp(
+          title: '金花助手',
+          debugShowCheckedModeBanner: false,
+          theme: _buildTheme(Brightness.light),
+          darkTheme: _buildTheme(Brightness.dark),
+          themeMode: ThemeMode.system,
+          builder: (context, child) => Consumer<AppearanceProvider>(
+            builder: (context, appearance, innerChild) {
+              final reduceTransparency = appearance.reduceTransparency;
+              final useMinimalTheme =
+                  reduceTransparency || _isDesktopShaderFreePlatform;
+              return GlassAccessibilityScope(
                 reduceTransparency: reduceTransparency ? true : null,
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: child ?? const SizedBox.shrink(),
+                child: GlassTheme(
+                  data: useMinimalTheme
+                      ? const GlassThemeData.minimal()
+                      : const GlassThemeData(),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: innerChild ?? const SizedBox.shrink(),
+                  ),
                 ),
-              ),
-              home: isLegalAccepted
-                  ? const HomeScreen()
-                  : const LegalGateScreen(),
-            ),
-          );
-        },
+              );
+            },
+            child: child,
+          ),
+          home: isLegalAccepted ? const HomeScreen() : const LegalGateScreen(),
+        ),
       ),
     );
   }

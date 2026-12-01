@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../../services/legal_service.dart';
 import '../glass/liquid_glass_chrome.dart';

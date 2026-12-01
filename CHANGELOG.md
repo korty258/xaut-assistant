@@ -6,6 +6,28 @@
 
 ## [Unreleased]
 
+## [3.0.0-rc1] - 2026-12-01
+
+金花助手 `v3.0.0-rc1`（候选发布版 · 减弱透明路由栈稳定修复、`liquid_glass_widgets 1.24.0` 与 `Flutter 3.50.1` 工具链升级）！本版本修复 Android 端首次同意法律门禁后切换「减弱透明与动态模糊」导致界面重置回法律门禁的回归缺陷，并将底层工具链与液态玻璃引擎统一升级至最新稳定版，进入 `v3.0.0` 正式发布前的 RC 候选验收阶段。
+
+### Fixed
+- **修复切换「减弱透明与动态模糊」触发 `MaterialApp` 重建并退回法律门禁 (`main.dart`)**：
+  - 将 `LiquidGlassWidgets.wrap(adaptiveQuality: !_isDesktopShaderFreePlatform, ...)` 固定在 `MaterialApp` 外层为静态结构，杜绝 Android 端切换开关时 `adaptiveQuality` 翻转引起 `GlassAdaptiveScope` 挂载/卸载并销毁整棵 `Navigator` 路由栈；
+  - 将 `Consumer<AppearanceProvider>` 下移至 `MaterialApp.builder` 内并透传 `child`，通过 `GlassAccessibilityScope` 与 `GlassTheme` 在原地动态切换 `GlassThemeData.minimal()` 与高对比实心表面，确保切换后路由栈、当前 Tab 与页面状态零丢失。
+- **消除加密集成单测偶发 Base64 碰撞 (`app_crypto_service_test.dart`)**：
+  - 将 `ExamsProvider encrypts exams at rest` 中遗留的 3 字符短串断言替换为对真实明文字段 `MATH201` 与 `教5-101` 的密文不可见校验。
+
+### Changed & Upgraded
+- **升级液态玻璃引擎 `liquid_glass_widgets`：`1.21.0` → `1.24.0`**（同步刷新兼容传递依赖）：
+  - 获益 `1.24.0` 对 `GlassQuality.minimal` 覆盖层（`GlassDialog`、`GlassMenu`、`GlassModalSheet` 等）新增的最小对比度与模糊下限，显著改善 Windows 端及「减弱透明与动态模糊」模式下的弹窗清晰度；
+  - 获益 `1.23.0` 非阻塞异步预热首屏着色器自动刷新、CoreAnimation 校准 `glassFace` 深/浅色光学模型、`GlassTabBar`/`GlassSegmentedControl` 原生 iOS 26/27 抬升透镜折射，以及 `1.24.0` 覆盖层满霜快速路径与 2-copy Hoisted `GlassBackdropGroup` 渲染性能优化。
+- **升级工具链至 `Flutter 3.50.1` / `Dart 3.14.0`**（同步更新 `.github/workflows/ci_cd.yml`、`xaut_app/pubspec.yaml`、`README.md`、`CONTRIBUTING.md`，并将 Android 构建链升级至 `JDK 21` / `AGP 9.3.1` / `Gradle 9.5.0` / `Kotlin 2.4.20`）：
+  - 因上游 `liquid_glass_widgets 1.24.0` 与 `flutter_markdown_plus 1.0.12` 尚未迁出 SDK `flutter/material.dart` / `flutter/cupertino.dart`，对应用内 `import 'package:flutter/material.dart';` 导入行做定向 `// ignore: deprecated_member_use` 标注，在保持全部其余 API 严格弃用检查（`dart analyze --fatal-infos`）的同时平稳兼容 Flutter 3.50。
+
+### Tests
+- 在 `liquid_glass_ui_test.dart` 新增 Android 平台回归测试：验证 `XautApp(isLegalAccepted: false)` 经 `pushReplacement(HomeScreen)` 切至成绩 Tab 后反复切换「减弱透明与动态模糊」，绝不退回 `LegalGateScreen` 且 Tab 与主题状态均原地生效；
+- 全量门禁在 `Flutter 3.50.1` / `Dart 3.14.0` 与 `Node 24` 下通过（Node 解析器回归测试 **36 项** + Flutter 全量单测 **212 项** 全绿，覆盖率门禁 `>= 80%`）。
+
 ## [3.0.0-pre4] - 2026-12-01
 
 金花助手 `v3.0.0-pre4`（开发预览版 · 强智教务「教学评价未完成」成绩拦截精准识别与历史缓存保护）！本版本修复本学期未完成教学评价（评教）时拉取成绩被误判为「无成绩」并清空本地旧缓存的问题。
@@ -867,7 +889,8 @@
 - 实现分学期 / 累计动态加权平均分与 GPA 演算（兼容五级制与二级制成绩）及考试倒计时智能排序。
 - 内置离线《用户服务协议》《隐私政策》《免责声明》与首次启动强制阅读知情同意门禁（`LegalGateScreen`）。
 
-[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre4...HEAD
+[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-rc1...HEAD
+[3.0.0-rc1]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre4...v3.0.0-rc1
 [3.0.0-pre4]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre3...v3.0.0-pre4
 [3.0.0-pre3]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre2...v3.0.0-pre3
 [3.0.0-pre2]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre1...v3.0.0-pre2
