@@ -21,7 +21,7 @@
 - **升级液态玻璃引擎 `liquid_glass_widgets`：`1.21.0` → `1.24.0`**（同步刷新兼容传递依赖）：
   - 获益 `1.24.0` 对 `GlassQuality.minimal` 覆盖层（`GlassDialog`、`GlassMenu`、`GlassModalSheet` 等）新增的最小对比度与模糊下限，显著改善 Windows 端及「减弱透明与动态模糊」模式下的弹窗清晰度；
   - 获益 `1.23.0` 非阻塞异步预热首屏着色器自动刷新、CoreAnimation 校准 `glassFace` 深/浅色光学模型、`GlassTabBar`/`GlassSegmentedControl` 原生 iOS 26/27 抬升透镜折射，以及 `1.24.0` 覆盖层满霜快速路径与 2-copy Hoisted `GlassBackdropGroup` 渲染性能优化。
-- **升级工具链至 `Flutter 3.50.1` / `Dart 3.14.0`**（同步更新 `.github/workflows/ci_cd.yml`、`xaut_app/pubspec.yaml`、`README.md` 与 `CONTRIBUTING.md`）：
+- **升级工具链至 `Flutter 3.50.1` / `Dart 3.14.0`**（同步更新 `.github/workflows/ci_cd.yml`、`xaut_app/pubspec.yaml`、`README.md`、`CONTRIBUTING.md`，并将 Android 构建链升级至 `AGP 9.3.1` / `Gradle 9.5.0` / `Kotlin 2.4.20`）：
   - 因上游 `liquid_glass_widgets 1.24.0` 与 `flutter_markdown_plus 1.0.12` 尚未迁出 SDK `flutter/material.dart` / `flutter/cupertino.dart`，对应用内 `import 'package:flutter/material.dart';` 导入行做定向 `// ignore: deprecated_member_use` 标注，在保持全部其余 API 严格弃用检查（`dart analyze --fatal-infos`）的同时平稳兼容 Flutter 3.50。
 
 ### Tests
