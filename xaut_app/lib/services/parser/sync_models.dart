@@ -49,11 +49,12 @@ class ExamsParsingResult {
   });
 }
 
-/// 模块同步状态枚举 (细化四态：成功 ok、无数据 empty、未登录 notLoggedIn、异常改版 error)
+/// 模块同步状态枚举 (细化五态：成功 ok、无数据 empty、未登录 notLoggedIn、需先评教 evaluationRequired、异常改版 error)
 enum SyncModuleStatus {
   ok,
   empty,
   notLoggedIn,
+  evaluationRequired,
   error;
 
   static SyncModuleStatus fromString(
@@ -68,6 +69,8 @@ enum SyncModuleStatus {
         return SyncModuleStatus.empty;
       case 'not_logged_in':
         return SyncModuleStatus.notLoggedIn;
+      case 'evaluation_required':
+        return SyncModuleStatus.evaluationRequired;
       case 'error':
         return SyncModuleStatus.error;
       default:
@@ -78,6 +81,7 @@ enum SyncModuleStatus {
   bool get isOk => this == SyncModuleStatus.ok;
   bool get isEmpty => this == SyncModuleStatus.empty;
   bool get isNotLoggedIn => this == SyncModuleStatus.notLoggedIn;
+  bool get isEvaluationRequired => this == SyncModuleStatus.evaluationRequired;
   bool get isError => this == SyncModuleStatus.error;
 }
 

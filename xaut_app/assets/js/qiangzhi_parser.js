@@ -389,6 +389,115 @@ function parseQiangZhiGrades(doc = document) {
   return { grades, summary: {} };
 }
 
+/**
+ * 检测强智教务是否因「本学期教学评价（评教）未完成」拦截了成绩查询。
+ *
+ * 多特征精准判定（排除侧边栏/导航菜单「教学评价」常驻链接，杜绝误判）：
+ * 1. 响应最终 URL 重定向至 /xspj/ 或 /jxpj/ 评教路由；
+ * 2. 页面或子 iframe 的 <script> 中包含未评教 alert/提示或评教跳转脚本
+ *    （如西理工真实弹窗：alert("2026-2027-1 评教未完成，不能查询成绩！")）；
+ * 3. 成绩表 #dataList 内出现评教提示行；
+ * 4. 去除导航/菜单链接后的正文出现明确未评教拦截语句。
+ */
+function detectQiangZhiEvaluationRequired(doc = null, rawHtml = "", url = "", gradesTable = null) {
+  function extractEvalBlockMsg(rawText) {
+    if (!rawText) return "";
+    const normalized = String(rawText).replace(/\s+/g, " ").trim();
+    if (!normalized) return "";
+    const patterns = [
+      /(?:\d{4}-\d{4}-\d\s*)?(?:教学评价|教学质量评价|学生评教|课程评教|教师评价|网上评教|评教|问卷调查)[^"'<>\\;\r\n]{0,20}(?:未完成|尚未完成|还未完成|未评|未结束|未做|不能查看|无法查看|不可查看|不能查询|无法查询|暂不可查|限制查看|后再查|后再看|才能查看|才能查询|方可查看|方可查询)[^"'<>\\;\r\n]{0,24}/,
+      /(?:未完成|尚未完成|还未完成|没有完成|未进行|请先完成|请先进行|先完成|先进行|需先完成|须先完成|请完成|请进行)[^"'<>\\;\r\n]{0,20}(?:教学评价|教学质量评价|学生评教|课程评教|教师评价|网上评教|评教|问卷调查)[^"'<>\\;\r\n]{0,24}/,
+      /(?:未评教|未评价|评教未通过)[^"'<>\\;\r\n]{0,20}(?:成绩|查看|查询|不能|无法|暂不|限制)[^"'<>\\;\r\n]{0,24}/
+    ];
+    for (const re of patterns) {
+      const m = normalized.match(re);
+      if (m && m[0]) {
+        const cleaned = m[0].replace(/[\s"'\\);]+$/, "").trim();
+        if (cleaned) {
+          return cleaned.length > 80 ? cleaned.slice(0, 80) : cleaned;
+        }
+      }
+    }
+    return "";
+  }
+
+  function inspectScriptText(scriptText) {
+    if (!scriptText) return "";
+    // 优先提取 alert / confirm / layer.alert / layer.msg 内的文案
+    const callRe = /(?:alert|confirm|layer\.alert|layer\.msg)\s*\(\s*(['"])([\s\S]*?)\1/gi;
+    let m;
+    while ((m = callRe.exec(scriptText)) !== null) {
+      const msg = extractEvalBlockMsg(m[2]);
+      if (msg) return msg;
+    }
+    const directMsg = extractEvalBlockMsg(scriptText);
+    if (directMsg) return directMsg;
+    if (/(?:location(?:\.href)?|window\.open)\s*[\(=][\s\S]{0,120}\/(?:xspj|jxpj)\b/i.test(scriptText)) {
+      return "教务系统已跳转至教学评价页面，请先完成评教后再查询成绩";
+    }
+    return "";
+  }
+
+  // 1. URL 重定向至评教路由
+  if (url && typeof url === "string" && /\/(?:xspj|jxpj)\b/i.test(url)) {
+    return {
+      required: true,
+      message: "教务系统已跳转至教学评价页面，请先完成评教后再查询成绩"
+    };
+  }
+
+  const docs = doc ? collectDocsAcrossFrames(doc) : [];
+
+  // 2. 扫描文档及子 iframe 中的 <script>（活页面关闭 alert 弹窗后 <script> 仍驻留 DOM）
+  for (const d of docs) {
+    try {
+      const scripts = d.querySelectorAll("script");
+      for (const s of scripts) {
+        const msg = inspectScriptText(s.textContent || "");
+        if (msg) return { required: true, message: msg };
+      }
+    } catch (e) {}
+  }
+
+  // 3. 扫描原始 HTML 中的 <script> 块（防止畸形 HTML 被 DOMParser 裁剪）
+  if (rawHtml && typeof rawHtml === "string") {
+    const scriptBlockRe = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
+    let sm;
+    while ((sm = scriptBlockRe.exec(rawHtml)) !== null) {
+      const msg = inspectScriptText(sm[1]);
+      if (msg) return { required: true, message: msg };
+    }
+  }
+
+  // 4. 成绩表 #dataList 内部出现评教提示行（此时已知成绩条数为 0）
+  if (gradesTable) {
+    try {
+      const tableText = getNodeText(gradesTable);
+      const msg = extractEvalBlockMsg(tableText);
+      if (msg) return { required: true, message: msg };
+      if (/(评教|教学评价|教学质量评价|未评教)/.test(tableText)) {
+        return { required: true, message: "本学期教学评价未完成，不能查询成绩" };
+      }
+    } catch (e) {}
+  }
+
+  // 5. 排除侧边栏/导航菜单链接后检查正文拦截提示
+  for (const d of docs) {
+    try {
+      if (!d.body) continue;
+      const cloned = d.body.cloneNode(true);
+      const chromeEls = cloned.querySelectorAll(
+        "script, style, nav, header, aside, a, ul, .Nsb_menu, #LeftMenu, .left_menu, .Nsb_top"
+      );
+      chromeEls.forEach(el => el.remove());
+      const msg = extractEvalBlockMsg(getNodeText(cloned));
+      if (msg) return { required: true, message: msg };
+    } catch (e) {}
+  }
+
+  return { required: false, message: "" };
+}
+
 
 // ==================== 3. 考试安排解析模块 (已去除无用座位号) ====================
 
@@ -685,6 +794,7 @@ if (typeof module !== "undefined" && module.exports) {
     parseWeeks,
     calculateSections,
     parseQiangZhiGrades,
+    detectQiangZhiEvaluationRequired,
     parseQiangZhiExams,
     parseQiangZhiTeachingWeek,
     parseQiangZhiCalendarStart

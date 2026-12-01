@@ -6,6 +6,22 @@
 
 ## [Unreleased]
 
+## [3.0.0-pre4] - 2026-12-01
+
+金花助手 `v3.0.0-pre4`（开发预览版 · 强智教务「教学评价未完成」成绩拦截精准识别与历史缓存保护）！本版本修复本学期未完成教学评价（评教）时拉取成绩被误判为「无成绩」并清空本地旧缓存的问题。
+
+### Fixed & Improved (Teaching Evaluation Lock Handling)
+- **强智教务未评教拦截精准检测 (`qiangzhi_parser.js` & `SyncScriptBuilder`)**：
+  - 新增 `detectQiangZhiEvaluationRequired(...)`，覆盖西理工强智教务 4 类未评教拦截特征：302 跳转至 `/xspj/` 或 `/jxpj/` 评教路由、页面/子 iframe `<script>` 内的未评教 `alert(...)` 提示（如 `2026-2027-1 评教未完成，不能查询成绩！`）、成绩表 `#dataList` 评教提示行以及去除侧边栏导航链接后的正文拦截提示（严格避免左侧常驻「教学评价」菜单误判）；
+  - 新增 `fetchHtmlWithMetaAsync` 捕获最终响应 URL；一键全量同步在 `cjcx_list` 返回空结果且无提示时自动追加探测入口页 `/jsxsd/kscj/cjcx_query`。
+- **五态同步状态机与历史成绩缓存保护 (`SyncModuleStatus`、`WebViewSyncCoordinator` & `GradesScreen`)**：
+  - 新增 `SyncModuleStatus.evaluationRequired`（`'evaluation_required'`），命中未评教拦截时**严格保留本地历史成绩缓存、绝不误清空**；
+  - 一键全量同步汇总弹窗、单页成绩同步弹窗与客户端诊断摘要新增专属「教学评价未完成 / 需先评教」状态提示（附教务提示原文），成绩页空态卡片同步补充评教提醒。
+
+### Tests
+- 在 `parser_test/parser.test.js` 新增 4 项未评教检测与防误判回归测试（Node 24 解析器测试扩充至 **36 项** 全通）；
+- 在 `webview_sync_and_bridge_test.dart` 新增 `evaluation_required` 反序列化、一键同步与单页成绩同步保缓存及弹窗提示验证（Flutter 全量单测扩充至 **211 项** 全通，行覆盖率 **`86.52%`**）。
+
 ## [3.0.0-pre3] - 2026-11-27
 
 金花助手 `v3.0.0-pre3`（开发预览版 · Windows 冷启动极速优化与撤回授权外观状态一致性修复）！本版本精准修复 `v3.0.0-pre1/pre2` 在 Windows 桌面端冷启动明显变慢的问题，消除启动阻塞着色器编译与多余的离屏采样开销，使 Windows 端恢复秒级出窗体验。
@@ -851,7 +867,8 @@
 - 实现分学期 / 累计动态加权平均分与 GPA 演算（兼容五级制与二级制成绩）及考试倒计时智能排序。
 - 内置离线《用户服务协议》《隐私政策》《免责声明》与首次启动强制阅读知情同意门禁（`LegalGateScreen`）。
 
-[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre3...HEAD
+[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre4...HEAD
+[3.0.0-pre4]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre3...v3.0.0-pre4
 [3.0.0-pre3]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre2...v3.0.0-pre3
 [3.0.0-pre2]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre1...v3.0.0-pre2
 [3.0.0-pre1]: https://github.com/korty258/xaut-assistant/compare/v2.4.2...v3.0.0-pre1

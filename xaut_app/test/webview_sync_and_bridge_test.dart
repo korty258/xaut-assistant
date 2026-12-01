@@ -77,9 +77,10 @@ void main() {
         requestId: 'sync_all_verify',
       );
 
-      // 课表与全量成绩始终通过异步 fetchHtmlAsync 获取默认全量源
+      // 课表与全量成绩始终通过异步 fetch 获取默认全量源（成绩附带最终 URL 以便检测评教重定向）
       expect(script.contains("fetchHtmlAsync('/jsxsd/xskb/xskb_list.do', 15000)"), isTrue);
-      expect(script.contains("fetchHtmlAsync('/jsxsd/kscj/cjcx_list', 15000)"), isTrue);
+      expect(script.contains("fetchHtmlWithMetaAsync('/jsxsd/kscj/cjcx_list', 15000)"), isTrue);
+      expect(script.contains('detectQiangZhiEvaluationRequired'), isTrue);
       expect(script.contains("fetchHtmlAsync('/jsxsd/xsks/xsksap_query', 12000)"), isTrue);
       expect(script.contains("fetchHtmlAsync('/jsxsd/xsks/xsksap_list', 12000)"), isTrue);
 
@@ -1593,6 +1594,150 @@ void main() {
       );
       expect(adapter.pendingRequestIdsForTest, isEmpty);
 
+      adapter.dispose();
+    });
+
+    test('ParserService parses evaluation_required status for syncGrades and syncAll', () {
+      final single = ParserService.parseGradesResult({
+        'grades': [],
+        'summary': {},
+        'status': 'evaluation_required',
+        'error': '2026-2027-1 评教未完成，不能查询成绩！',
+      });
+      expect(single.status, equals(SyncModuleStatus.evaluationRequired));
+      expect(single.error, contains('评教未完成'));
+
+      final syncAll = ParserService.parseSyncAllResult({
+        'courses': [],
+        'gradesData': {'grades': [], 'summary': {}},
+        'exams': [],
+        'status': {
+          'courses': 'empty',
+          'grades': 'evaluation_required',
+          'exams': 'empty',
+        },
+        'errors': {
+          'courses': null,
+          'grades': '2026-2027-1 评教未完成，不能查询成绩！',
+          'exams': null,
+        },
+      });
+      expect(syncAll.statusGrades, equals(SyncModuleStatus.evaluationRequired));
+      expect(syncAll.errorGrades, contains('评教未完成'));
+    });
+
+    testWidgets('evaluation_required preserves cached grades in syncAll and syncGrades with clear prompt',
+        (tester) async {
+      final adapter = WebViewPlatformAdapter();
+      adapter.markInitializedForTest();
+      adapter.debugRawJsExecutor = (script) async {};
+
+      late GradesProvider gradesProvider;
+      late WebViewSyncCoordinator coordinator;
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => ScheduleProvider()),
+            ChangeNotifierProvider(create: (_) => GradesProvider()),
+            ChangeNotifierProvider(create: (_) => ExamsProvider()),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) {
+                gradesProvider = context.read<GradesProvider>();
+                coordinator = WebViewSyncCoordinator(
+                  getContext: () => context,
+                  adapter: adapter,
+                  onStateChanged: (_, _) {},
+                );
+                return const Scaffold(body: SizedBox.shrink());
+              },
+            ),
+          ),
+        ),
+      );
+
+      // 等待 Provider 完成异步冷启动
+      for (int i = 0; i < 40; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+        if (!gradesProvider.isLoading) break;
+      }
+
+      const cachedGrade = GradeItem(
+        semester: '2025-2026-2',
+        courseCode: 'CS201',
+        courseName: '数据结构',
+        category: '必修',
+        examType: '正常考试',
+        credit: 4.0,
+        score: '91',
+        gpa: 4.1,
+      );
+      await tester.runAsync(() => gradesProvider.updateGrades(const [cachedGrade]));
+      expect(gradesProvider.grades.length, 1);
+
+      // 1. 一键全量同步遇到未评教拦截：不得清空旧成绩缓存，并明确提示评教未完成
+      final syncAllFuture = coordinator.syncAll();
+      await tester.pump();
+      final req1 = adapter.pendingRequestIdsForTest.last;
+      adapter.handleIncomingBridgeMessageForTest(jsonEncode({
+        'requestId': req1,
+        'type': 'sync_all_result',
+        'success': true,
+        'data': {
+          'courses': [],
+          'gradesData': {'grades': [], 'summary': {}},
+          'exams': [],
+          'status': {
+            'courses': 'empty',
+            'grades': 'evaluation_required',
+            'exams': 'empty',
+          },
+          'errors': {
+            'courses': null,
+            'grades': '2026-2027-1 评教未完成，不能查询成绩！',
+            'exams': null,
+          },
+        },
+      }));
+      await syncAllFuture;
+      await tester.pumpAndSettle();
+
+      expect(gradesProvider.grades.length, 1);
+      expect(gradesProvider.grades.first.courseName, '数据结构');
+      expect(find.textContaining('教学评价未完成，无法查询成绩'), findsOneWidget);
+      expect(find.textContaining('2026-2027-1 评教未完成'), findsOneWidget);
+
+      Navigator.of(tester.element(find.text('全量教务同步完成'))).pop();
+      await tester.pumpAndSettle();
+
+      // 2. 单页成绩同步遇到未评教拦截：弹出专属提示框且保留历史缓存
+      coordinator.resetCooldownForTest();
+      final syncGradesFuture = coordinator.syncGrades();
+      await tester.pump();
+      final req2 = adapter.pendingRequestIdsForTest.last;
+      adapter.handleIncomingBridgeMessageForTest(jsonEncode({
+        'requestId': req2,
+        'type': 'sync_grades_result',
+        'success': true,
+        'data': {
+          'grades': [],
+          'summary': {},
+          'status': 'evaluation_required',
+          'error': '2026-2027-1 评教未完成，不能查询成绩！',
+        },
+      }));
+      await syncGradesFuture;
+      await tester.pumpAndSettle();
+
+      expect(gradesProvider.grades.length, 1);
+      expect(find.text('本学期教学评价未完成'), findsOneWidget);
+      expect(find.textContaining('2026-2027-1 评教未完成，不能查询成绩！'), findsOneWidget);
+      expect(find.textContaining('已保留您原有的本地历史成绩缓存'), findsOneWidget);
+
+      coordinator.dispose();
       adapter.dispose();
     });
   });

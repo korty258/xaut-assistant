@@ -186,6 +186,7 @@ abstract final class WebViewSyncDialogs {
     required String retainLabel,
     required String notLoggedInDetail,
     required String errorDetail,
+    String? evaluationRequiredDetail,
   }) {
     if (!outcome.isOk) {
       if (outcome.overrideMessage != null) {
@@ -204,6 +205,9 @@ abstract final class WebViewSyncDialogs {
         return emptySummary;
       case SyncModuleStatus.notLoggedIn:
         return notLoggedInDetail;
+      case SyncModuleStatus.evaluationRequired:
+        return evaluationRequiredDetail ??
+            '教学评价未完成，教务系统已限制查询（已保留本地历史$retainLabel缓存，请先完成评教）';
       case SyncModuleStatus.error:
         return errorDetail;
     }
@@ -441,6 +445,8 @@ abstract final class WebViewSyncDialogs {
               emptySummary: '当前学期暂无成绩发布（已清空旧缓存）',
               retainLabel: '成绩',
               notLoggedInDetail: '未登录统一认证（已保留本地历史缓存）',
+              evaluationRequiredDetail:
+                  '教学评价未完成，无法查询成绩${result.errorGrades != null ? " (${result.errorGrades})" : ""}（已保留本地历史缓存，请先完成评教）',
               errorDetail:
                   '成绩解析失败${result.errorGrades != null ? " (${result.errorGrades})" : " (页面可能已改版)"}（已保留本地历史缓存）',
             );
@@ -458,7 +464,8 @@ abstract final class WebViewSyncDialogs {
             final bool allPersistOk = coursesOutcome.isOk &&
                 gradesOutcome.isOk &&
                 examsOutcome.isOk &&
-                !calibrationSaveFailed;
+                !calibrationSaveFailed &&
+                !result.statusGrades.isEvaluationRequired;
             final bool hasRetryableSyncTime = coursesOutcome.dataSavedOnly ||
                 gradesOutcome.dataSavedOnly ||
                 examsOutcome.dataSavedOnly;

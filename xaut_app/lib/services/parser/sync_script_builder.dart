@@ -145,9 +145,21 @@ ${ExamSyncScriptFragment.examScheduleAsyncJs}
               return d.getElementById('dataList') || findTableByKeywords(d, ['课程名称', '成绩']);
             });
             var res = parseQiangZhiGrades(document);
-            var status = isAuth ? 'not_logged_in' : (!cjTable ? 'error' : ((res.grades && res.grades.length > 0) ? 'ok' : 'empty'));
+            var hasGrades = res.grades && res.grades.length > 0;
+            var evalCheck = (!isAuth && !hasGrades && typeof detectQiangZhiEvaluationRequired === 'function')
+              ? detectQiangZhiEvaluationRequired(document, null, window.location.href, cjTable)
+              : { required: false, message: '' };
+            var status = isAuth
+              ? 'not_logged_in'
+              : (hasGrades
+                  ? 'ok'
+                  : (evalCheck.required
+                      ? 'evaluation_required'
+                      : (!cjTable ? 'error' : 'empty')));
             res.status = status;
-            res.error = (!cjTable && !isAuth) ? '未找到成绩表格' : null;
+            res.error = status === 'evaluation_required'
+              ? (evalCheck.message || '本学期教学评价未完成，不能查询成绩')
+              : ((!cjTable && !isAuth) ? '未找到成绩表格' : null);
             postToFlutter({ type: 'sync_grades_result', success: true, data: res });
             return JSON.stringify(res);
           } finally {
@@ -307,8 +319,10 @@ ${ExamSyncScriptFragment.examScheduleAsyncJs}
             try {
               postToFlutter({ type: 'progress', message: '正在同步历年成绩与GPA...' });
               var cjDoc = null;
-              var cjHtml = await fetchHtmlAsync('/jsxsd/kscj/cjcx_list', 15000);
-              if (checkAuth(null, cjHtml, null)) {
+              var cjFetch = await fetchHtmlWithMetaAsync('/jsxsd/kscj/cjcx_list', 15000);
+              var cjHtml = cjFetch ? cjFetch.html : null;
+              var cjUrl = cjFetch ? cjFetch.url : '/jsxsd/kscj/cjcx_list';
+              if (checkAuth(null, cjHtml, cjUrl)) {
                 result.status.grades = 'not_logged_in';
               } else if (cjHtml) {
                 cjDoc = new DOMParser().parseFromString(cjHtml, 'text/html');
@@ -318,19 +332,42 @@ ${ExamSyncScriptFragment.examScheduleAsyncJs}
               }
 
               if (result.status.grades !== 'not_logged_in' && cjDoc) {
-                if (checkAuth(cjDoc, null, null)) {
+                if (checkAuth(cjDoc, null, cjUrl)) {
                   result.status.grades = 'not_logged_in';
                 } else {
                   var cjTable = findTableAcrossFrames(cjDoc, function(d) {
                     return d.getElementById('dataList') || findTableByKeywords(d, ['课程名称', '成绩']);
                   });
-                  if (!cjTable) {
-                    result.status.grades = 'error';
-                    result.errors.grades = '未找到成绩表格(#dataList)，教务页面可能已改版';
+                  var parsedGrades = cjTable ? parseQiangZhiGrades(cjDoc) : { grades: [], summary: {} };
+                  var gradesArr = parsedGrades.grades || [];
+                  if (gradesArr.length > 0) {
+                    result.gradesData = parsedGrades;
+                    result.status.grades = 'ok';
                   } else {
-                    result.gradesData = parseQiangZhiGrades(cjDoc);
-                    var gradesArr = result.gradesData.grades || [];
-                    result.status.grades = (gradesArr.length > 0) ? 'ok' : 'empty';
+                    var evalCheck = typeof detectQiangZhiEvaluationRequired === 'function'
+                      ? detectQiangZhiEvaluationRequired(cjDoc, cjHtml, cjUrl, cjTable)
+                      : { required: false, message: '' };
+                    // 若 cjcx_list 无评教提示但返回空结果，进一步探测入口页 cjcx_query 确认是否存在未评教拦截
+                    if (!evalCheck.required && !taskState.aborted && remainingMs() > 1500) {
+                      try {
+                        var queryFetch = await fetchHtmlWithMetaAsync('/jsxsd/kscj/cjcx_query', 6000);
+                        if (queryFetch && queryFetch.html && !checkAuth(null, queryFetch.html, queryFetch.url)) {
+                          var queryDoc = new DOMParser().parseFromString(queryFetch.html, 'text/html');
+                          evalCheck = detectQiangZhiEvaluationRequired(queryDoc, queryFetch.html, queryFetch.url, null);
+                        }
+                      } catch(e) {}
+                    }
+                    if (evalCheck && evalCheck.required) {
+                      result.gradesData = { grades: [], summary: {} };
+                      result.status.grades = 'evaluation_required';
+                      result.errors.grades = evalCheck.message || '本学期教学评价未完成，不能查询成绩';
+                    } else if (!cjTable) {
+                      result.status.grades = 'error';
+                      result.errors.grades = '未找到成绩表格(#dataList)，教务页面可能已改版';
+                    } else {
+                      result.gradesData = parsedGrades;
+                      result.status.grades = 'empty';
+                    }
                   }
                 }
               }

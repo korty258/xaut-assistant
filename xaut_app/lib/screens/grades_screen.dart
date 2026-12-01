@@ -189,6 +189,16 @@ class GradesScreen extends StatelessWidget {
                                     fontSize: 13,
                                   ),
                                 ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  '提示：若本学期教学评价尚未完成，教务系统会限制查询成绩，请先完成评教后再同步。',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
+                                    fontSize: 11.5,
+                                    height: 1.4,
+                                  ),
+                                ),
                                 const SizedBox(height: 24),
                                 FilledButton.icon(
                                   onPressed: () {
