@@ -10,13 +10,13 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-v2.4.2-brightgreen" alt="Version">
+  <img src="https://img.shields.io/badge/Version-v3.0.0-brightgreen" alt="Version">
   <a href="https://github.com/korty258/xaut-assistant/actions/workflows/ci_cd.yml">
     <img src="https://github.com/korty258/xaut-assistant/actions/workflows/ci_cd.yml/badge.svg" alt="CI/CD Status">
   </a>
-  <img src="https://img.shields.io/badge/Flutter-3.47+-02569B?logo=flutter&logoColor=white" alt="Flutter">
+  <img src="https://img.shields.io/badge/Flutter-3.50+-02569B?logo=flutter&logoColor=white" alt="Flutter">
   <img src="https://img.shields.io/badge/Platform-Android%20|%20Windows-green" alt="Platform">
-  <img src="https://img.shields.io/badge/Architecture-arm64--v8a%20(~20MB)-blue" alt="Architecture">
+  <img src="https://img.shields.io/badge/Architecture-arm64--v8a%20(~22MB)-blue" alt="Architecture">
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License">
 </p>
 
@@ -38,9 +38,10 @@
   - **仅本周模式**：过滤非本周课程，本周有课时段 100% 独占显示，清爽无干扰。
   - **所有周模式**：同一节次多门课程智能叠层，当前周课程优先满宽展示，配备 `+N` 叠层角标与弹窗即时周次轮播切换，杜绝挤压成乱码细条。
   - **去重与清洗**：自动剔除强智教务系统隐藏二维码与重复备用容器，精准识别 4 节连排实验课。
-- 📊 **分学期动态 GPA 演算 & 等级制成绩兼容**：切换学期筛选 Chip 即可实时重算**单学期 / 累计**加权平均分、平均绩点 (GPA) 与已修学分；完整兼容西理工实验、实训等 **五级制（优/良/中/及格）** 与 **二级制（合格/通过）** 课程学分绩点统计。
+- ✨ **液态玻璃 / 经典 Material 3 双界面风格自由切换**：`v3.0` 全新引入现代 Liquid Glass 液态玻璃视觉体系（含可选「减弱透明与动态模糊」无障碍高对比模式），同时完整保留经典 Material 3 原生 UI；首次安装或从旧版更新后可自由选择并随时在右上角「更多操作」菜单中无损切换。
+- 📊 **分学期动态 GPA 演算、等级制兼容与未评教精准识别**：切换学期筛选 Chip 即可实时重算**单学期 / 累计**加权平均分、平均绩点 (GPA) 与已修学分；完整兼容西理工实验、实训等 **五级制（优/良/中/及格）** 与 **二级制（合格/通过）** 课程学分绩点统计；本学期未完成教学评价导致教务限制查分时精准提示并严格保留历史本地成绩缓存。
 - 📝 **考试倒计时角标与「待考优先」智能排序**：自动解析考试起止时间，将未考科目按开考时间升序排在最前并展示醒目的 `考试中` / `今天` / `明天` / `还有 X 天` 倒计时角标，已结束科目自动沉底弱化。
-- 🌙 **跨端原生与深浅色自适应**：完整适配系统浅色 / 深色模式 (`ThemeMode.system`)，支持 Windows 桌面端 (MSVC AOT / WebView2 / 微软雅黑清晰渲染) 与 Android 端 (纯 arm64-v8a 极致裁剪优化，包体积约 20 MB)。
+- 🌙 **跨端原生与深浅色自适应**：完整适配系统浅色 / 深色模式 (`ThemeMode.system`)，支持 Windows 桌面端 (MSVC AOT / WebView2 / 零着色器极速冷启动 / 微软雅黑清晰渲染) 与 Android 端 (纯 arm64-v8a 极致裁剪优化，包体积约 22 MB)。
 
 ---
 
@@ -62,9 +63,9 @@ xaut-assistant/
     ├── lib/
     │   ├── models/             # 课程 (Course)、成绩 (Grade)、考试 (Exam) 数据模型
     │   ├── services/           # 解析 (ParserService)、端侧加密 (AppCryptoService)、日历导出 (CalendarExportService)、存储 (StorageService)、合规门禁 (LegalService)
-    │   ├── providers/          # ScheduleProvider, GradesProvider, ExamsProvider
+    │   ├── providers/          # AppearanceProvider, ScheduleProvider, GradesProvider, ExamsProvider
     │   ├── screens/            # 课表、成绩、考试、登录同步容器、法律门禁 (LegalGateScreen)
-    │   └── widgets/            # 智能课程卡片、课程详情弹窗、教学周选择抽屉、日历导出弹窗 (CalendarExportDialog)
+    │   └── widgets/            # 双风格自适应视觉外壳 (glass/)、风格选择弹窗、智能课程卡片、教学周抽屉、日历导出弹窗
     ├── assets/
     │   ├── js/                 # 内置打包注入的强智教务解析脚本 (qiangzhi_parser.js)
     │   ├── legal/              # 离线合规文本 (用户协议、隐私政策、免责声明、开源致谢 Markdown)

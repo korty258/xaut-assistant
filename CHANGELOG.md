@@ -6,6 +6,36 @@
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-02
+
+金花助手 **`v3.0.0` 正式版**（跨代视觉重构 · 液态玻璃 / 经典 Material 3 双界面风格自由切换、Windows 极速冷启动、未评教成绩拦截精准识别与 `Flutter 3.50.1` 工具链升级）！历经 `pre1` ~ `pre4` 与 `rc1` ~ `rc2` 六轮预览与候选打磨，正式面向 Android 与 Windows 双端发布。
+
+### ✨ Highlights（核心新特性）
+- **全新 Liquid Glass 液态玻璃视觉体系 & 全站视觉闭环**：
+  - 引入 `liquid_glass_widgets 1.24.0`（MIT），全面焕新主页、课表、成绩、考试、法律门禁、教务同步容器与全站 22 处弹窗（WebView `PlatformView` 顶层弹窗自动启用高对比实心超椭圆表面，杜绝 Windows WebView2 空洞与 Android Impeller 闪烁）；
+  - 完整适配浅色 / 深色模式及 300dp 极窄屏高字体缩放，零渲染溢出。
+- **液态玻璃 / 经典 Material 3 双界面风格自由选择 & 首次/更新引导**：
+  - 全新安装（完成法律门禁签署进入主页后）或从旧版本（如 `v2.4.x`）升级后首次进入主页，均提供一次直观的「选择你喜欢的界面风格」引导弹窗；
+  - 可在**液态玻璃（新）**与**经典样式（Material 3 原 UI）**之间自由选择，并随时在三大主页右上角「更多操作」菜单中无损原地切换（不丢失当前 Tab 与路由栈，经典模式保留完整原生 `Scaffold` / `AppBar` / 贴底 `NavigationBar` 与清爽卡片布局）；
+  - 液态玻璃模式下额外提供可选无障碍 / 低配机开关**「减弱透明与动态模糊」**（高对比实心表面 + 零自定义片段着色器模式），撤回法律授权时所有外观偏好同步清空。
+- **强智教务「教学评价未完成」成绩拦截精准识别与历史缓存保护**：
+  - 新增 `detectQiangZhiEvaluationRequired(...)` 与 `SyncModuleStatus.evaluationRequired`，精准覆盖西理工教务 302 `/xspj/` 跳转、未评教 `alert(...)` 弹窗、`#dataList` 提示行与正文拦截提示（严格防侧边栏常驻链接误判）；
+  - 本学期未评教导致无法查询成绩时，**严格保留本地历史成绩缓存、绝不误清空**，并在同步弹窗、成绩空态页与诊断摘要中给出清晰提示。
+
+### ⚡ Performance & Stability（性能与稳定性）
+- **Windows 桌面端冷启动极速优化**：
+  - Windows / Linux 桌面端及经典样式 / 减弱透明模式下跳过启动前阻塞式 GLSL 着色器预编译，桌面端默认采用零自定义片段着色器的硬件磨砂玻璃主题 `GlassThemeData.minimal()`；Android 移动端采用首帧外非阻塞异步预热；
+  - 全站 `GlassScaffold` 显式关闭冗余全屏离屏采样，首页 `IndexedStack` 启用 Tab 按需懒挂载，显著缩短冷启动出窗时间。
+- **路由栈稳定与状态一致性加固**：
+  - 固定 `LiquidGlassWidgets.wrap(...)` 为 `MaterialApp` 外层静态结构，彻底消除 Android 端切换外观开关时重建 `MaterialApp` / 退回法律门禁的隐患；
+  - 撤回授权仅在磁盘偏好确认清空后重置 `AppearanceProvider` 内存态，保持磁盘优先状态一致性。
+
+### 🔧 Toolchain & Quality（工具链与质量门禁）
+- **全面升级至 `Flutter 3.50.1` / `Dart 3.14.0`、`Node 24`、`JDK 21` / `AGP 9.3.1` / `Gradle 9.5.0` / `Kotlin 2.4.20`** 与 `liquid_glass_widgets ^1.24.0`；
+- **自动化测试与覆盖率门禁再上台阶**：CI 最低行覆盖率门禁由 `75%` 提升至 **`80%`**；Node 24 解析器回归测试 **36 项** + Flutter 全量单元/组件测试 **214 项** 全绿通过，代码行覆盖率 **`87.21%`**，`dart analyze --fatal-infos` 零告警。
+
+> 完整迭代细节详见下方 `3.0.0-pre1` ~ `3.0.0-rc2` 各阶段变更记录。
+
 ## [3.0.0-rc2] - 2026-12-01
 
 金花助手 `v3.0.0-rc2`（候选发布版 · 液态玻璃 / 经典 Material 3 双界面风格自由选择与首次/更新引导）！本版本新增「液态玻璃（新）」与「经典样式（Material 3 原 UI）」双风格自适应支持，首次安装或旧版本升级后提供一次性界面风格选择，并支持随时在菜单中无损切换。
@@ -906,7 +936,8 @@
 - 实现分学期 / 累计动态加权平均分与 GPA 演算（兼容五级制与二级制成绩）及考试倒计时智能排序。
 - 内置离线《用户服务协议》《隐私政策》《免责声明》与首次启动强制阅读知情同意门禁（`LegalGateScreen`）。
 
-[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-rc2...HEAD
+[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/korty258/xaut-assistant/compare/v2.4.2...v3.0.0
 [3.0.0-rc2]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-rc1...v3.0.0-rc2
 [3.0.0-rc1]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre4...v3.0.0-rc1
 [3.0.0-pre4]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre3...v3.0.0-pre4
