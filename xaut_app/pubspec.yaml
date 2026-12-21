@@ -41,7 +41,7 @@ dependencies:
   flutter_markdown_plus: ^1.0.12
   encrypt: ^5.0.3
   flutter_secure_storage: ^11.2.0
-  path_provider: ^2.1.6
+  path_provider: ^2.1.7
   share_plus: ^13.3.1
   liquid_glass_widgets: ^1.24.0
 
