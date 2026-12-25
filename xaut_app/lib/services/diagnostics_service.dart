@@ -168,6 +168,21 @@ class DiagnosticsService {
     _examsErrorCategory = sanitizeErrorCategory(examsError);
   }
 
+  /// 清空内存中的最近一次同步遥测数据（撤回授权时调用）
+  static void clearTelemetry() => _instance.clearTelemetryInstance();
+
+  void clearTelemetryInstance() {
+    _lastSyncTimestamp = null;
+    _triggerMode = null;
+    _durationMs = null;
+    _coursesStatus = null;
+    _gradesStatus = null;
+    _examsStatus = null;
+    _coursesErrorCategory = null;
+    _gradesErrorCategory = null;
+    _examsErrorCategory = null;
+  }
+
   /// 将任意异常脱敏为标准枚举/类别名称，杜绝敏感内容与本地绝对路径外泄
   static String sanitizeErrorCategory(Object? error) {
     if (error == null) return 'none';

@@ -258,11 +258,16 @@ class CalendarExportService {
   /// 同一次导出文件内的 UID 唯一性兜底去重
   static String _dedupUid(String baseUid, Set<String> seenUids) {
     if (seenUids.add(baseUid)) return baseUid;
+    final atIndex = baseUid.indexOf('@');
     int suffix = 2;
-    while (!seenUids.add('${baseUid}_$suffix')) {
+    String candidate;
+    do {
+      candidate = atIndex != -1
+          ? '${baseUid.substring(0, atIndex)}_$suffix${baseUid.substring(atIndex)}'
+          : '${baseUid}_$suffix';
       suffix++;
-    }
-    return '${baseUid}_$suffix';
+    } while (!seenUids.add(candidate));
+    return candidate;
   }
 
   /// RFC 5545 §3.1: 属性内容行最大不超过 75 字节 (octets)，

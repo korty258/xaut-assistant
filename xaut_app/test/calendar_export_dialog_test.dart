@@ -140,8 +140,8 @@ void main() {
     await tester.tap(find.text('Open Export'));
     await tester.pumpAndSettle();
 
-    expect(find.text('共 1 门考试 (地点包含考场教室，无座位号)'), findsOneWidget);
-    expect(find.textContaining('无座位号'), findsOneWidget);
+    expect(find.text('共 1 门考试 (地点包含校区与考场教室)'), findsOneWidget);
+    expect(find.textContaining('座位号'), findsNothing);
   });
 
   testWidgets('CalendarExportDialog renders both reminder selectors without overflow at 300dp and 1.5x text scale',

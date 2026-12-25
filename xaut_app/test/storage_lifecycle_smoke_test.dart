@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xaut_app/models/course.dart';
 import 'package:xaut_app/models/exam.dart';
 import 'package:xaut_app/models/grade.dart';
+import 'package:xaut_app/providers/appearance_provider.dart';
 import 'package:xaut_app/providers/exams_provider.dart';
 import 'package:xaut_app/providers/grades_provider.dart';
 import 'package:xaut_app/providers/schedule_provider.dart';
@@ -19,6 +20,7 @@ import 'package:xaut_app/screens/schedule_screen.dart';
 import 'package:xaut_app/screens/webview/webview_platform_adapter.dart';
 import 'package:xaut_app/screens/webview/webview_sync_coordinator.dart';
 import 'package:xaut_app/services/app_crypto_service.dart';
+import 'package:xaut_app/services/diagnostics_service.dart';
 import 'package:xaut_app/services/legal_service.dart';
 import 'package:xaut_app/services/parser_service.dart';
 import 'package:xaut_app/services/storage_service.dart';
@@ -137,6 +139,7 @@ void main() {
     AppCryptoService.resetForTesting();
     StorageService.resetForTesting();
     LegalService.resetForTesting();
+    DiagnosticsService.resetForTesting();
     ParserService.setMockJsCode(null);
     debugDefaultTargetPlatformOverride = null;
   });
@@ -145,6 +148,7 @@ void main() {
     AppCryptoService.resetForTesting();
     StorageService.resetForTesting();
     LegalService.resetForTesting();
+    DiagnosticsService.resetForTesting();
     ParserService.setMockJsCode(null);
     debugDefaultTargetPlatformOverride = null;
   });
@@ -424,6 +428,122 @@ void main() {
 
         expect(find.text('部分本地数据未能完成清理'), findsOneWidget);
         expect(find.textContaining('本地偏好设置 (Preferences)：清理失败（未加入待清理队列）'), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('4d. LegalGateScreen resets all 3 providers in-memory state and DiagnosticsService telemetry when clearAll fails but prefs.clear succeeds', (WidgetTester tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        AppCryptoService.setMockMasterKey(enc.Key.fromBase64(fixedKeyBase64));
+        AppCryptoService.debugStorageDeleter = (_) async {};
+        LegalService.debugAndroidWebViewClearAction = () async => true;
+
+        SharedPreferences.setMockInitialValues({
+          'jinhua_legal_terms_version': LegalService.currentVersion,
+          'jinhua_legal_terms_accepted_at': '2026-11-13T00:00:00Z',
+        });
+
+        final appearance = AppearanceProvider(
+          initialReduceTransparency: true,
+          initialUiStyle: AppUiStyle.classicMaterial,
+          initialHasChosenUiStyle: true,
+        );
+        final scheduleProvider = ScheduleProvider(nowProvider: () => DateTime(2026, 11, 13));
+        final gradesProvider = GradesProvider(nowProvider: () => DateTime(2026, 11, 13));
+        final examsProvider = ExamsProvider(nowProvider: () => DateTime(2026, 11, 13));
+
+        await tester.runAsync(() async {
+          await _waitForProviders(
+            schedule: scheduleProvider,
+            grades: gradesProvider,
+            exams: examsProvider,
+          );
+          await scheduleProvider.updateCourses([sampleCourseA]);
+          await scheduleProvider.calibrateFromCurrentWeek(8, semester: '2026-2027-1');
+          await scheduleProvider.setCurrentWeek(5);
+          await scheduleProvider.setOnlyCurrentWeek(true);
+          await gradesProvider.updateGrades([sampleGradeA, sampleGradeB]);
+          gradesProvider.setSemester('2025-2026-1');
+          await examsProvider.updateExams([sampleExamA]);
+        });
+
+        DiagnosticsService.recordSyncEvent(
+          triggerMode: 'syncAll',
+          durationMs: 900,
+          coursesStatus: SyncModuleStatus.ok,
+          gradesStatus: SyncModuleStatus.error,
+          examsStatus: SyncModuleStatus.empty,
+          gradesError: const FormatException('boom'),
+        );
+
+        // 模拟前置 provider.clearAll() 失败，但随后的 LegalService.revokeAndClearAll() 中 prefs.clear() 成功
+        StorageService.debugPrefsRemover = (_, _) async => false;
+
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            MultiProvider(
+              providers: [
+                ChangeNotifierProvider<AppearanceProvider>.value(value: appearance),
+                ChangeNotifierProvider<ScheduleProvider>.value(value: scheduleProvider),
+                ChangeNotifierProvider<GradesProvider>.value(value: gradesProvider),
+                ChangeNotifierProvider<ExamsProvider>.value(value: examsProvider),
+              ],
+              child: const MaterialApp(home: LegalGateScreen(isGate: false)),
+            ),
+          );
+          await tester.pump();
+          for (int i = 0; i < 30; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+            await tester.pump();
+            if (find.byType(IndexedStack).evaluate().isNotEmpty) break;
+          }
+        });
+
+        await tester.tap(find.text('撤回同意'));
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 50),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 5),
+        );
+        await tester.tap(find.text('确定撤回并清空'));
+        await tester.pump();
+        await _waitForAssetsInCurrentRoute(tester);
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 50),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 5),
+        );
+
+        expect(appearance.reduceTransparency, isFalse);
+        expect(appearance.uiStyle, AppUiStyle.liquidGlass);
+        expect(appearance.hasChosenUiStyle, isFalse);
+
+        expect(scheduleProvider.courses, isEmpty);
+        expect(scheduleProvider.lastSyncTime, isNull);
+        expect(scheduleProvider.semesterStartDate, isNull);
+        expect(scheduleProvider.semesterName, isEmpty);
+        expect(scheduleProvider.currentWeek, 1);
+        expect(scheduleProvider.onlyCurrentWeek, isFalse);
+
+        expect(gradesProvider.grades, isEmpty);
+        expect(gradesProvider.selectedSemester, '全部');
+        expect(gradesProvider.lastSyncTime, isNull);
+
+        expect(examsProvider.exams, isEmpty);
+        expect(examsProvider.lastSyncTime, isNull);
+
+        final snapshot = await DiagnosticsService.collectSnapshot();
+        expect(snapshot.lastSyncTimestamp, isNull);
+        expect(snapshot.triggerMode, isNull);
+        expect(snapshot.durationMs, isNull);
+        expect(snapshot.coursesStatus, isNull);
+        expect(snapshot.gradesStatus, isNull);
+        expect(snapshot.examsStatus, isNull);
+        expect(snapshot.coursesErrorCategory, 'none');
+        expect(snapshot.gradesErrorCategory, 'none');
+        expect(snapshot.examsErrorCategory, 'none');
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

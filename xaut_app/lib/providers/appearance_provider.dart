@@ -1,4 +1,7 @@
+import 'dart:async' show unawaited;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -28,6 +31,59 @@ class AppearanceProvider extends ChangeNotifier {
   bool _reduceTransparency;
   AppUiStyle _uiStyle;
   bool _hasChosenUiStyle;
+
+  static bool _liquidGlassShadersWarmed = false;
+  static Future<void>? _liquidGlassShaderWarmupInFlight;
+
+  @visibleForTesting
+  static Future<void> Function()? debugShaderWarmupAction;
+
+  @visibleForTesting
+  static bool get debugLiquidGlassShadersWarmed => _liquidGlassShadersWarmed;
+
+  @visibleForTesting
+  static void resetShaderWarmupForTesting() {
+    _liquidGlassShadersWarmed = false;
+    _liquidGlassShaderWarmupInFlight = null;
+    debugShaderWarmupAction = null;
+  }
+
+  /// Windows / Linux 桌面端走 Skia + ANGLE，跳过重型 GLSL->HLSL 片段着色器编译，
+  /// 直接采用零着色器的硬件 `BackdropFilter` 磨砂玻璃（`GlassThemeData.minimal()`）以保证秒级冷启动。
+  static bool get isDesktopShaderFreePlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux);
+
+  /// 在非 Web、非 Windows/Linux 桌面端幂等单飞预热 Liquid Glass 着色器。
+  /// 成功后缓存已完成状态避免重复预热；失败时清除在途标记以便后续重试，不向上抛出异常。
+  static Future<void> ensureLiquidGlassShadersWarmed() {
+    if (kIsWeb || isDesktopShaderFreePlatform || _liquidGlassShadersWarmed) {
+      return Future<void>.value();
+    }
+    final existing = _liquidGlassShaderWarmupInFlight;
+    if (existing != null) {
+      return existing;
+    }
+    final action = debugShaderWarmupAction ?? LiquidGlassWidgets.initialize;
+    late final Future<void> future;
+    future = Future<void>.sync(action).then(
+      (_) {
+        _liquidGlassShadersWarmed = true;
+        if (identical(_liquidGlassShaderWarmupInFlight, future)) {
+          _liquidGlassShaderWarmupInFlight = null;
+        }
+      },
+      onError: (Object e) {
+        if (identical(_liquidGlassShaderWarmupInFlight, future)) {
+          _liquidGlassShaderWarmupInFlight = null;
+        }
+        debugPrint('LiquidGlassWidgets.initialize error: $e');
+      },
+    );
+    _liquidGlassShaderWarmupInFlight = future;
+    return future;
+  }
 
   AppearanceProvider({
     bool initialReduceTransparency = false,
@@ -142,6 +198,9 @@ class AppearanceProvider extends ChangeNotifier {
   Future<void> setReduceTransparency(bool value) async {
     if (_reduceTransparency == value) return;
     _reduceTransparency = value;
+    if (!value && _uiStyle == AppUiStyle.liquidGlass) {
+      unawaited(ensureLiquidGlassShadersWarmed());
+    }
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -159,6 +218,9 @@ class AppearanceProvider extends ChangeNotifier {
     final changed = _uiStyle != style || !_hasChosenUiStyle;
     _uiStyle = style;
     _hasChosenUiStyle = true;
+    if (style == AppUiStyle.liquidGlass && !_reduceTransparency) {
+      unawaited(ensureLiquidGlassShadersWarmed());
+    }
     if (changed) {
       notifyListeners();
     }

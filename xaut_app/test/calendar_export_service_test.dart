@@ -335,6 +335,13 @@ void main() {
       expect(allUids1.length, equals(6));
       expect(allUids1.toSet().length, equals(6));
       expect(allUids1, equals(allUids2));
+      for (final uid in allUids1) {
+        expect(uid, endsWith('@xaut.assistant'));
+      }
+      // 验证重复事件（examDuplicate == examA）的去重后缀拼在 @ 之前
+      final examAUid = allUids1[3];
+      final examDupUid = allUids1[5];
+      expect(examDupUid, equals(examAUid.replaceFirst('@xaut.assistant', '_2@xaut.assistant')));
       expect(ics1, isNot(contains('座位号')));
       expect(ics1, isNot(contains('seat')));
     });

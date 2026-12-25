@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -62,10 +63,12 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     AppCryptoService.resetForTesting();
     AppCryptoService.allowInMemoryTestKey = true;
+    AppearanceProvider.resetShaderWarmupForTesting();
   });
 
   tearDown(() {
     AppCryptoService.resetForTesting();
+    AppearanceProvider.resetShaderWarmupForTesting();
   });
 
   Future<({ScheduleProvider schedule, GradesProvider grades, ExamsProvider exams})>
@@ -682,6 +685,95 @@ void main() {
         expect(appearance.uiStyle, AppUiStyle.liquidGlass);
         expect(appearance.hasChosenUiStyle, isFalse);
         _expectNoException(tester);
+      },
+    );
+
+    test(
+      'Android runtime switch back to Liquid Glass warms shaders exactly once and retries after failure',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        try {
+          int warmupCalls = 0;
+          bool shouldFail = false;
+          AppearanceProvider.debugShaderWarmupAction = () async {
+            warmupCalls++;
+            if (shouldFail) {
+              throw StateError('shader compile failed');
+            }
+          };
+
+          // 1. 失败时清除在途状态，不抛异常，后续可重试
+          shouldFail = true;
+          final fromClassic = AppearanceProvider(
+            initialUiStyle: AppUiStyle.classicMaterial,
+            initialHasChosenUiStyle: true,
+          );
+          await fromClassic.setUiStyle(AppUiStyle.liquidGlass);
+          await AppearanceProvider.ensureLiquidGlassShadersWarmed();
+          expect(warmupCalls, 2);
+          expect(AppearanceProvider.debugLiquidGlassShadersWarmed, isFalse);
+
+          // 2. 从经典样式切回标准液态玻璃：成功预热一次，重复切换不再触发
+          shouldFail = false;
+          await fromClassic.setUiStyle(AppUiStyle.classicMaterial);
+          await fromClassic.setUiStyle(AppUiStyle.liquidGlass);
+          await AppearanceProvider.ensureLiquidGlassShadersWarmed();
+          expect(warmupCalls, 3);
+          expect(AppearanceProvider.debugLiquidGlassShadersWarmed, isTrue);
+
+          // 再次切到减弱透明再切回，不重复预热
+          await fromClassic.setReduceTransparency(true);
+          await fromClassic.setReduceTransparency(false);
+          await fromClassic.setUiStyle(AppUiStyle.classicMaterial);
+          await fromClassic.setUiStyle(AppUiStyle.liquidGlass);
+          expect(warmupCalls, 3);
+
+          // 3. 验证从减弱透明启动，关闭减弱透明时触发一次预热
+          AppearanceProvider.resetShaderWarmupForTesting();
+          warmupCalls = 0;
+          AppearanceProvider.debugShaderWarmupAction = () async {
+            warmupCalls++;
+          };
+          final fromReduced = AppearanceProvider(
+            initialUiStyle: AppUiStyle.liquidGlass,
+            initialReduceTransparency: true,
+          );
+          await fromReduced.setReduceTransparency(false);
+          await AppearanceProvider.ensureLiquidGlassShadersWarmed();
+          expect(warmupCalls, 1);
+          expect(AppearanceProvider.debugLiquidGlassShadersWarmed, isTrue);
+          await fromReduced.setReduceTransparency(true);
+          await fromReduced.setReduceTransparency(false);
+          expect(warmupCalls, 1);
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
+
+    test(
+      'Windows desktop never triggers Liquid Glass shader warmup on runtime switch',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        try {
+          int warmupCalls = 0;
+          AppearanceProvider.debugShaderWarmupAction = () async {
+            warmupCalls++;
+          };
+
+          final appearance = AppearanceProvider(
+            initialUiStyle: AppUiStyle.classicMaterial,
+            initialReduceTransparency: true,
+          );
+          await appearance.setUiStyle(AppUiStyle.liquidGlass);
+          await appearance.setReduceTransparency(false);
+          await AppearanceProvider.ensureLiquidGlassShadersWarmed();
+
+          expect(warmupCalls, 0);
+          expect(AppearanceProvider.debugLiquidGlassShadersWarmed, isFalse);
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
       },
     );
   });

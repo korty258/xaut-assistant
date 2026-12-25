@@ -12,13 +12,6 @@ import 'screens/home_screen.dart';
 import 'screens/legal_gate_screen.dart';
 import 'services/legal_service.dart';
 
-/// Windows / Linux 桌面端走 Skia + ANGLE，跳过重型 GLSL->HLSL 片段着色器编译，
-/// 直接采用零着色器的硬件 `BackdropFilter` 磨砂玻璃（`GlassThemeData.minimal()`）以保证秒级冷启动。
-bool get _isDesktopShaderFreePlatform =>
-    !kIsWeb &&
-    (defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.linux);
-
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
@@ -33,14 +26,10 @@ void main() async {
   final appearanceStartup = await appearanceStartupFuture;
 
   // 仅在非桌面端、使用液态玻璃且未开启减弱透明时异步预热着色器，绝不在 runApp() 前阻塞首帧出窗。
-  if (!_isDesktopShaderFreePlatform &&
+  if (!AppearanceProvider.isDesktopShaderFreePlatform &&
       !appearanceStartup.reduceTransparency &&
       appearanceStartup.uiStyle == AppUiStyle.liquidGlass) {
-    unawaited(
-      LiquidGlassWidgets.initialize().catchError((Object e) {
-        debugPrint('LiquidGlassWidgets.initialize error: $e');
-      }),
-    );
+    unawaited(AppearanceProvider.ensureLiquidGlassShadersWarmed());
   }
 
   runApp(
@@ -115,7 +104,7 @@ class XautApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ExamsProvider()),
       ],
       child: LiquidGlassWidgets.wrap(
-        adaptiveQuality: !_isDesktopShaderFreePlatform,
+        adaptiveQuality: !AppearanceProvider.isDesktopShaderFreePlatform,
         respectSystemAccessibility: true,
         brightnessResolver: Theme.maybeBrightnessOf,
         child: MaterialApp(
@@ -129,7 +118,7 @@ class XautApp extends StatelessWidget {
               final reduceTransparency = appearance.reduceTransparency;
               final useMinimalTheme = reduceTransparency ||
                   appearance.isClassicUi ||
-                  _isDesktopShaderFreePlatform;
+                  AppearanceProvider.isDesktopShaderFreePlatform;
               return GlassAccessibilityScope(
                 reduceTransparency: reduceTransparency ? true : null,
                 child: GlassTheme(
