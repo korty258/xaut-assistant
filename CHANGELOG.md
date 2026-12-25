@@ -6,6 +6,27 @@
 
 ## [Unreleased]
 
+## [3.1.0-pre1] - 2026-12-25
+
+金花助手 **`v3.1.0-pre1`**（开发预览版 · 课表动态隐藏无课周末、设置抽屉分层瘦身、移动端触觉反馈、长列表帧率优化、质量稳定性加固与依赖升级），汇总自 `v3.0.0` 以来的全部 3 批合并改动（PR #43、PR #42、PR #41）。
+
+### Added & Improved（核心体验升级，PR #43）
+- **课表动态隐藏无课周末**：`autoHideEmptyWeekend` 默认开启，支持 5/6/7 列智能收起并联动「仅本周 / 所有周」视图；2 节以上课程卡片放宽教室 2 行显示，显著拓宽工作日卡片宽度。
+- **右上角菜单分层瘦身与独立「设置与关于」底部抽屉**：新增 `AppSettingsSheet`（液态玻璃 / 减弱透明 / 经典 Material 3 三态自适应），高频操作保留顶栏菜单，全局外观 / 交互 / 课表 / 诊断与合规收拢至设置抽屉，并适度放宽菜单宽度消除截断。
+- **移动端轻量触觉反馈**：接入 `HapticFeedback`（默认开启、支持在设置中开关，桌面端自动跳过），覆盖底栏切换、左右滑周、周次微调、学期切换与设置开关。
+- **长列表与毛玻璃滑动帧率优化**：成绩页顶部渐变 GPA 卡片去除冗余实时着色器外层，成绩与考试长列表引入 `RepaintBoundary` 隔离、`ScrollCacheExtent.pixels(600)` 预缓冲与轻量阴影参数，并新增 120 条成绩 / 60 条考试高速甩动压测用例。
+
+### Fixed（质量与稳定性加固，PR #42）
+- Android 运行时从经典样式或减弱透明切回液态玻璃时自动幂等单飞预热着色器，消除首帧白闪。
+- 修复强智同步脚本 `fetchHtmlWithMetaAsync` 读取响应体（`resp.text()`）脱离单步超时与外部中止保护的问题。
+- 修复撤回授权前置清空异常但 `prefs.clear()` 成功时内存态与诊断遥测未兜底清空的边界缺陷。
+- 修复 `.ics` 日历导出重复事件去重 UID 后缀拼接在 `@xaut.assistant` 之后的问题，符合 RFC 5545 规范。
+- 优化日历导出弹窗考试说明文案，清晰标明包含校区与考场教室。
+
+### Dependencies & Quality（依赖升级与测试，PR #41 ~ #43）
+- 升级 `liquid_glass_widgets` 至 `^1.33.0`、`flutter_markdown_plus` 至 `^1.1.0`、`provider` 至 `^6.1.6`、`path_provider` 至 `^2.1.7`、`parser_test/jsdom` 至 `^31.3.0`。
+- 全量门禁在 `Flutter 3.50.1` / `Dart 3.14.0` 与 `Node 24` 下通过：Node 24 解析器回归测试 **39 项**、Flutter 全量单元/组件测试 **223 项** 全绿通过，代码行覆盖率 **`87.86%`**（5506/6267），`dart analyze --fatal-infos` 零告警。
+
 ## [3.0.0] - 2026-12-02
 
 金花助手 **`v3.0.0` 正式版**（跨代视觉重构 · 液态玻璃 / 经典 Material 3 双界面风格自由切换、Windows 极速冷启动、未评教成绩拦截精准识别与 `Flutter 3.50.1` 工具链升级）！历经 `pre1` ~ `pre4` 与 `rc1` ~ `rc2` 六轮预览与候选打磨，正式面向 Android 与 Windows 双端发布。
@@ -936,7 +957,8 @@
 - 实现分学期 / 累计动态加权平均分与 GPA 演算（兼容五级制与二级制成绩）及考试倒计时智能排序。
 - 内置离线《用户服务协议》《隐私政策》《免责声明》与首次启动强制阅读知情同意门禁（`LegalGateScreen`）。
 
-[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.1.0-pre1...HEAD
+[3.1.0-pre1]: https://github.com/korty258/xaut-assistant/compare/v3.0.0...v3.1.0-pre1
 [3.0.0]: https://github.com/korty258/xaut-assistant/compare/v2.4.2...v3.0.0
 [3.0.0-rc2]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-rc1...v3.0.0-rc2
 [3.0.0-rc1]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-pre4...v3.0.0-rc1
