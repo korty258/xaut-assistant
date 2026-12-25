@@ -404,7 +404,7 @@ class _CalendarExportDialogState extends State<CalendarExportDialog> {
                         ),
                         subtitle: Text(
                           hasExams
-                              ? '共 ${exams.exams.length} 门考试 (地点包含考场教室，无座位号)'
+                              ? '共 ${exams.exams.length} 门考试 (地点包含校区与考场教室)'
                               : '本地暂无考试安排数据',
                           style: TextStyle(
                             fontSize: 12,

@@ -139,28 +139,28 @@ class SyncScriptFragments {
             }, stepBudget);
             try {
               var resp = await fetch(url, init);
-              clearTimeout(timeoutTimer);
-              var cIdx = taskState.controllers.indexOf(controller);
-              if (cIdx !== -1) taskState.controllers.splice(cIdx, 1);
               if (taskState.aborted) throw new Error('请求已取消');
               if (resp && resp.ok) {
                 var htmlText = await resp.text();
+                if (taskState.aborted) throw new Error('请求已取消');
                 return { html: htmlText, url: resp.url || url };
               }
             } catch(err) {
-              clearTimeout(timeoutTimer);
-              var cIdx2 = taskState.controllers.indexOf(controller);
-              if (cIdx2 !== -1) taskState.controllers.splice(cIdx2, 1);
               if (taskState.aborted || remainingMs() <= 0) {
                 throw new Error('请求超时或已取消');
               }
               return { html: null, url: url };
+            } finally {
+              clearTimeout(timeoutTimer);
+              var cIdx = taskState.controllers.indexOf(controller);
+              if (cIdx !== -1) taskState.controllers.splice(cIdx, 1);
             }
           } else {
             var resp = await fetch(url, init);
             if (taskState.aborted) throw new Error('请求已取消');
             if (resp && resp.ok) {
               var htmlText2 = await resp.text();
+              if (taskState.aborted) throw new Error('请求已取消');
               return { html: htmlText2, url: resp.url || url };
             }
           }

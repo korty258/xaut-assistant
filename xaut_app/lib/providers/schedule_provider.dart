@@ -626,6 +626,15 @@ class ScheduleProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 撤回授权并清空本地偏好后，兜底重置课表全部内存态（含当前周与仅本周开关）
+  void resetInMemoryAfterRevoke() {
+    _currentWeek = 1;
+    _onlyCurrentWeek = false;
+    _lastEvaluatedDay = null;
+    _lastCalibrationRollbackFailed = false;
+    resetInMemoryAfterCorruptReset();
+  }
+
   /// 清空本地课表（先删同步时间戳与学期元数据，最后删主课表键；失败时回滚元数据，保证主数据完整保留）
   Future<void> clearAll() async {
     final res = await _effectiveStorage.clearCoursesWithReportInstance();

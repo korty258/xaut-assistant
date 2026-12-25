@@ -10,6 +10,7 @@ import '../providers/appearance_provider.dart';
 import '../providers/exams_provider.dart';
 import '../providers/grades_provider.dart';
 import '../providers/schedule_provider.dart';
+import '../services/diagnostics_service.dart';
 import '../services/legal_service.dart';
 import '../utils/date_time_utils.dart';
 import '../widgets/diagnostics_dialog.dart';
@@ -176,10 +177,10 @@ class _LegalGateScreenState extends State<LegalGateScreen> {
 
   Future<void> _executeRevokeCleanup() async {
     AppearanceProvider? appearance;
+    ScheduleProvider? sp;
+    GradesProvider? gp;
+    ExamsProvider? ep;
     if (mounted) {
-      ScheduleProvider? sp;
-      GradesProvider? gp;
-      ExamsProvider? ep;
       appearance = AppearanceProvider.maybeRead(context);
       try { sp = context.read<ScheduleProvider>(); } on Object catch (_) {}
       try { gp = context.read<GradesProvider>(); } on Object catch (_) {}
@@ -192,6 +193,10 @@ class _LegalGateScreenState extends State<LegalGateScreen> {
     final cleanupResult = await LegalService.revokeAndClearAll();
     if (cleanupResult.prefsCleared) {
       appearance?.resetToDefault();
+      sp?.resetInMemoryAfterRevoke();
+      gp?.resetInMemoryAfterCorruptReset();
+      ep?.resetInMemoryAfterCorruptReset();
+      DiagnosticsService.clearTelemetry();
     }
     if (!mounted) return;
 

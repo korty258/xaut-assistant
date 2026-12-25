@@ -752,3 +752,82 @@ test('8. 教学评价未完成拦截检测回归测试 (detectQiangZhiEvaluation
     assert.ok(parsed.errors.grades && parsed.errors.grades.includes('评教未完成'));
   });
 });
+
+test('9. fetchHtmlWithMetaAsync 响应体读取超时与外部中止回归测试', async (t) => {
+  const { buildHelperJs } = loadSyncScriptTemplates();
+
+  function setupFetchSandbox(requestId, timeoutMs, fetchImpl) {
+    const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', {
+      url: 'https://jwgl.xaut.edu.cn/jsxsd/framework/xsMain.html',
+      runScripts: 'dangerously',
+    });
+    const win = dom.window;
+    if (typeof win.AbortController === 'undefined') {
+      win.AbortController = AbortController;
+    }
+    win.fetch = fetchImpl;
+
+    const helperJs = buildHelperJs(requestId, timeoutMs)
+      + '\nwindow.__testTaskState = taskState;\nwindow.fetchHtmlWithMetaAsync = fetchHtmlWithMetaAsync;';
+    win.eval(helperJs);
+    return { win };
+  }
+
+  await t.test('resp.text() 挂起时单步超时能够中止请求并清空 controllers', async () => {
+    let observedSignal = null;
+    const { win } = setupFetchSandbox('req_body_timeout', 5000, async (url, init) => {
+      observedSignal = init.signal;
+      return {
+        ok: true,
+        status: 200,
+        url,
+        text: () => new Promise((_, reject) => {
+          init.signal.addEventListener('abort', () => {
+            reject(new Error('Body read aborted'));
+          }, { once: true });
+        }),
+      };
+    });
+
+    const result = await win.fetchHtmlWithMetaAsync('https://jwgl.xaut.edu.cn/jsxsd/xskb/xskb_list.do', 60);
+    assert.ok(observedSignal, '必须向 fetch 传递 AbortSignal');
+    assert.equal(observedSignal.aborted, true, '单步超时后必须触发 signal.abort()');
+    assert.equal(result.html, null);
+    assert.equal(result.url, 'https://jwgl.xaut.edu.cn/jsxsd/xskb/xskb_list.do');
+    assert.equal(win.__testTaskState.controllers.length, 0, '超时收尾后 controllers 必须清空');
+  });
+
+  await t.test('resp.text() 挂起时外部调用 __jinhuaAbortTask 能够中止请求并清空 controllers', async () => {
+    let observedSignal = null;
+    let markBodyStarted;
+    const bodyStarted = new Promise((resolve) => {
+      markBodyStarted = resolve;
+    });
+
+    const { win } = setupFetchSandbox('req_body_abort', 10000, async (url, init) => {
+      observedSignal = init.signal;
+      return {
+        ok: true,
+        status: 200,
+        url,
+        text: () => new Promise((_, reject) => {
+          init.signal.addEventListener('abort', () => {
+            reject(new Error('Body read externally aborted'));
+          }, { once: true });
+          markBodyStarted();
+        }),
+      };
+    });
+
+    const fetchPromise = win.fetchHtmlWithMetaAsync('https://jwgl.xaut.edu.cn/jsxsd/kscj/cjcx_list', 5000);
+    await bodyStarted;
+    assert.equal(win.__testTaskState.controllers.length, 1, '读取响应体期间 controller 仍应受任务管理');
+
+    win.__jinhuaAbortTask('req_body_abort');
+
+    await assert.rejects(fetchPromise, /请求超时或已取消/);
+    assert.equal(observedSignal.aborted, true, '外部中止必须触发 signal.abort()');
+    assert.equal(win.__testTaskState.controllers.length, 0, '外部中止后 controllers 必须清空');
+    assert.equal(win.__jinhuaActiveTasks.req_body_abort, undefined);
+  });
+});
