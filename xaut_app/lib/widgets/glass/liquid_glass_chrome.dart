@@ -3,8 +3,7 @@ import 'dart:async' show unawaited;
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../providers/appearance_provider.dart';
-import '../diagnostics_dialog.dart';
-import '../ui_style_picker_dialog.dart';
+import '../app_settings_sheet.dart';
 
 /// 跨风格菜单条目基类（液态玻璃模式渲染为 `GlassMenuItem`，经典模式渲染为原生 `PopupMenuItem`）。
 sealed class AdaptiveMenuEntry {
@@ -35,86 +34,14 @@ class AdaptiveMenuAction extends AdaptiveMenuEntry {
   });
 }
 
-/// 供三大主页面「更多操作」菜单复用的外观、支持与合规菜单项。
+/// 供三大主页面「更多操作」菜单复用的设置与关于收口入口。
 List<AdaptiveMenuEntry> buildSupportMenuEntries(BuildContext context) {
-  final appearance = AppearanceProvider.maybeWatch(context);
-  final theme = Theme.of(context);
-  final isClassic = appearance?.isClassicUi ?? false;
-
   return [
     const AdaptiveMenuDivider(),
-    if (appearance != null)
-      AdaptiveMenuAction(
-        title: '切换界面风格',
-        icon: Icon(
-          isClassic ? Icons.auto_awesome_outlined : Icons.layers_outlined,
-          size: 18,
-        ),
-        trailing: Text(
-          isClassic ? '经典' : '液态玻璃',
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: theme.colorScheme.primary,
-          ),
-        ),
-        onTap: () => unawaited(UiStylePickerDialog.show(context)),
-      ),
-    if (appearance != null && !isClassic)
-      AdaptiveMenuAction(
-        title: '减弱透明与动态模糊',
-        icon: Icon(
-          appearance.reduceTransparency
-              ? Icons.blur_off_rounded
-              : Icons.blur_on_rounded,
-          size: 18,
-        ),
-        trailing: Icon(
-          appearance.reduceTransparency
-              ? Icons.check_circle_rounded
-              : Icons.circle_outlined,
-          size: 16,
-          color: appearance.reduceTransparency
-              ? theme.colorScheme.primary
-              : theme.colorScheme.onSurfaceVariant,
-        ),
-        semanticsChecked: appearance.reduceTransparency,
-        onTap: () {
-          final next = !appearance.reduceTransparency;
-          unawaited(appearance.setReduceTransparency(next));
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text(
-                  next
-                      ? '已开启「减弱透明与动态模糊」（高对比实心表面模式）'
-                      : '已恢复标准液态玻璃透明效果',
-                ),
-                duration: const Duration(seconds: 2),
-                behavior: SnackBarBehavior.floating,
-                margin: LiquidGlassChromeScope.hasBottomTabBarOf(context)
-                    ? const EdgeInsets.fromLTRB(16, 0, 16, 92)
-                    : null,
-              ),
-            );
-        },
-      ),
     AdaptiveMenuAction(
-      title: '查看诊断摘要',
-      icon: const Icon(Icons.bug_report_outlined, size: 18),
-      onTap: () => DiagnosticsDialog.handleSupportMenuSelection(
-        context,
-        DiagnosticsDialog.menuActionDiagnostics,
-      ),
-    ),
-    AdaptiveMenuAction(
-      title: '关于与法律条款',
-      icon: const Icon(Icons.policy_outlined, size: 18),
-      onTap: () => DiagnosticsDialog.handleSupportMenuSelection(
-        context,
-        DiagnosticsDialog.menuActionAboutLegal,
-      ),
+      title: '设置与关于',
+      icon: const Icon(Icons.tune_rounded, size: 18),
+      onTap: () => unawaited(AppSettingsSheet.show(context)),
     ),
   ];
 }
@@ -166,7 +93,7 @@ class LiquidGlassMoreButton extends StatelessWidget {
     super.key,
     required this.entries,
     this.size = 38.0,
-    this.menuWidth = 240.0,
+    this.menuWidth = 252.0,
   });
 
   @override
@@ -238,6 +165,11 @@ class LiquidGlassMoreButton extends StatelessWidget {
         },
     ];
 
+    final maxAvailableWidth = MediaQuery.sizeOf(context).width - 24.0;
+    final effectiveMenuWidth = maxAvailableWidth < menuWidth
+        ? maxAvailableWidth.clamp(160.0, menuWidth)
+        : menuWidth;
+
     return Tooltip(
       message: '更多操作',
       child: GlassPullDownButton(
@@ -248,9 +180,11 @@ class LiquidGlassMoreButton extends StatelessWidget {
         ),
         semanticLabel: '更多操作',
         menuSemanticLabel: '更多操作菜单',
+        menuAlignment: GlassMenuAlignment.topRight,
+        menuPadding: const EdgeInsets.all(12),
         buttonWidth: size,
         buttonHeight: size,
-        menuWidth: menuWidth,
+        menuWidth: effectiveMenuWidth,
         items: glassItems,
       ),
     );
@@ -551,6 +485,8 @@ class LiquidGlassSurfaceCard extends StatelessWidget {
   final double borderRadius;
   final Color? borderColor;
   final double borderWidth;
+  final bool? isClassic;
+  final bool? reduceTransparency;
 
   const LiquidGlassSurfaceCard({
     super.key,
@@ -560,14 +496,18 @@ class LiquidGlassSurfaceCard extends StatelessWidget {
     this.borderRadius = 18.0,
     this.borderColor,
     this.borderWidth = 1.0,
+    this.isClassic,
+    this.reduceTransparency,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final effectiveIsClassic =
+        isClassic ?? AppearanceProvider.isClassicUiOf(context);
 
-    if (AppearanceProvider.isClassicUiOf(context)) {
+    if (effectiveIsClassic) {
       return Container(
         margin: margin,
         padding: padding,
@@ -584,10 +524,10 @@ class LiquidGlassSurfaceCard extends StatelessWidget {
       );
     }
 
-    final reduceTransparency =
+    final effectiveReduceTransparency = reduceTransparency ??
         GlassAccessibilityData.of(context).reduceTransparency;
 
-    final fillColor = reduceTransparency
+    final fillColor = effectiveReduceTransparency
         ? (isDark ? const Color(0xFF151E32) : const Color(0xFFFFFFFF))
         : (isDark
             ? Color.alphaBlend(
@@ -598,8 +538,9 @@ class LiquidGlassSurfaceCard extends StatelessWidget {
 
     final effectiveBorderColor = borderColor ??
         (isDark
-            ? Colors.white.withValues(alpha: reduceTransparency ? 0.16 : 0.12)
-            : (reduceTransparency
+            ? Colors.white
+                .withValues(alpha: effectiveReduceTransparency ? 0.16 : 0.12)
+            : (effectiveReduceTransparency
                 ? theme.colorScheme.outlineVariant.withValues(alpha: 0.75)
                 : Colors.white.withValues(alpha: 0.90)));
 
@@ -613,14 +554,16 @@ class LiquidGlassSurfaceCard extends StatelessWidget {
           color: effectiveBorderColor,
           width: borderWidth,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: (isDark ? Colors.black : const Color(0xFF1E3A5F))
-                .withValues(alpha: isDark ? 0.24 : 0.06),
-            blurRadius: isDark ? 16 : 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: effectiveReduceTransparency
+            ? null
+            : [
+                BoxShadow(
+                  color: (isDark ? Colors.black : const Color(0xFF1E3A5F))
+                      .withValues(alpha: isDark ? 0.22 : 0.05),
+                  blurRadius: isDark ? 8 : 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
       ),
       child: child,
     );

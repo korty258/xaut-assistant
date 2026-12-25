@@ -22,6 +22,9 @@ class CourseCard extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isWide = MediaQuery.sizeOf(context).width >= 720;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final allowTwoLineRoom =
+        !isSubColumn && course.stepCount >= 2 && textScale <= 1.2;
     final isCurrent = course.isActiveInWeek(currentWeek);
     final baseColor = course.themeColor;
     final hasOverlapping = allClusterCourses.length > 1;
@@ -93,133 +96,153 @@ class CourseCard extends StatelessWidget {
                 ]
               : null,
         ),
-        child: Stack(
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: padVal,
-                vertical: padVal,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.max,
-                children: [
-                  // 课程名称
-                  Padding(
-                    padding: EdgeInsets.only(right: hasOverlapping ? 16.0 : 0.0),
-                    child: Text(
-                      course.name,
-                      maxLines: isSubColumn ? 2 : 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: titleSize,
-                        fontWeight: FontWeight.w600,
-                        color: textColor,
-                        height: 1.25,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isTightHeight = constraints.maxHeight < 66;
+            final vPad = isTightHeight ? 2.5 : padVal;
+            final showStatusBadge =
+                (!isCurrent || isSubColumn) && constraints.maxHeight >= 70;
 
-                  // 教室信息
-                  if (course.room.isNotEmpty) ...[
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.location_on,
-                          size: isSubColumn ? 9.5 : (isWide ? 12.0 : 10.5),
-                          color: textColor.withValues(alpha: 0.82),
+            return Stack(
+              children: [
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: padVal,
+                    vertical: vPad,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.max,
+                    children: [
+                      // 课程名称（使用 Expanded 约束剩余高度，确保 300dp 窄屏 + 1.5x 字号缩放零溢出）
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(right: hasOverlapping ? 16.0 : 0.0),
+                          child: Align(
+                            alignment: Alignment.topLeft,
+                            child: Text(
+                              course.name,
+                              maxLines: isTightHeight ? 1 : (isSubColumn ? 2 : 3),
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: titleSize,
+                                fontWeight: FontWeight.w600,
+                                color: textColor,
+                                height: 1.25,
+                              ),
+                            ),
+                          ),
                         ),
-                        const SizedBox(width: 2),
-                        Expanded(
+                      ),
+
+                      // 教室信息
+                      if (course.room.isNotEmpty) ...[
+                        SizedBox(height: isTightHeight ? 1 : 2),
+                        Row(
+                          crossAxisAlignment: allowTwoLineRoom
+                              ? CrossAxisAlignment.start
+                              : CrossAxisAlignment.center,
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.only(top: allowTwoLineRoom ? 1.5 : 0.0),
+                              child: Icon(
+                                Icons.location_on,
+                                size: isSubColumn ? 9.5 : (isWide ? 12.0 : 10.5),
+                                color: textColor.withValues(alpha: 0.82),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Expanded(
+                              child: Text(
+                                course.room,
+                                maxLines: allowTwoLineRoom ? 2 : 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: roomSize,
+                                  color: textColor.withValues(alpha: 0.92),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+
+                      // 状态标签（仅在非本周或真正冲突并列，且高度充裕时展示）
+                      if (showStatusBadge && !isCurrent) ...[
+                        const SizedBox(height: 1),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 3.5, vertical: 0.5),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
                           child: Text(
-                            course.room,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            '非本周',
                             style: TextStyle(
-                              fontSize: roomSize,
-                              color: textColor.withValues(alpha: 0.92),
-                              fontWeight: FontWeight.w500,
+                              fontSize: isWide ? 9.0 : 7.5,
+                              color: isDark ? Colors.grey[400] : Colors.grey[600],
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ] else if (showStatusBadge && isSubColumn) ...[
+                        const SizedBox(height: 1),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 3.5, vertical: 0.5),
+                          decoration: BoxDecoration(
+                            color: baseColor.withValues(alpha: 0.20),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                          child: Text(
+                            '本周',
+                            style: TextStyle(
+                              fontSize: isWide ? 9.0 : 7.5,
+                              color: textColor,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                       ],
-                    ),
-                  ],
-
-                  // 状态标签（仅在非本周或真正冲突并列时展示）
-                  if (!isCurrent) ...[
-                    const SizedBox(height: 1),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 3.5, vertical: 0.5),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: Text(
-                        '非本周',
-                        style: TextStyle(
-                          fontSize: isWide ? 9.0 : 7.5,
-                          color: isDark ? Colors.grey[400] : Colors.grey[600],
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ] else if (isSubColumn) ...[
-                    const SizedBox(height: 1),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 3.5, vertical: 0.5),
-                      decoration: BoxDecoration(
-                        color: baseColor.withValues(alpha: 0.20),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: Text(
-                        '本周',
-                        style: TextStyle(
-                          fontSize: isWide ? 9.0 : 7.5,
-                          color: textColor,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-
-            // 重叠/多课程角标 (例如: +1, +2, +4)
-            if (hasOverlapping)
-              Positioned(
-                top: 3,
-                right: 3,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 1.5),
-                  decoration: BoxDecoration(
-                    color: (isCurrent
-                            ? hsl.withLightness(hsl.lightness.clamp(0.28, 0.42)).toColor()
-                            : (isDark ? const Color(0xFF546E7A) : const Color(0xFF616161)))
-                        .withValues(alpha: 0.90),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.layers_rounded, size: 8.5, color: Colors.white),
-                      const SizedBox(width: 1.5),
-                      Text(
-                        '+${allClusterCourses.length - 1}',
-                        style: const TextStyle(
-                          fontSize: 8.0,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          height: 1.0,
-                        ),
-                      ),
                     ],
                   ),
                 ),
-              ),
-          ],
+
+                // 重叠/多课程角标 (例如: +1, +2, +4)
+                if (hasOverlapping)
+                  Positioned(
+                    top: 3,
+                    right: 3,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: (isCurrent
+                                ? hsl.withLightness(hsl.lightness.clamp(0.28, 0.42)).toColor()
+                                : (isDark ? const Color(0xFF546E7A) : const Color(0xFF616161)))
+                            .withValues(alpha: 0.90),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.layers_rounded, size: 8.5, color: Colors.white),
+                          const SizedBox(width: 1.5),
+                          Text(
+                            '+${allClusterCourses.length - 1}',
+                            style: const TextStyle(
+                              fontSize: 8.0,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                              height: 1.0,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );

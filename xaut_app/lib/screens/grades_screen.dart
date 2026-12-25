@@ -1,7 +1,9 @@
 import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:provider/provider.dart';
+import '../providers/appearance_provider.dart';
 import '../providers/grades_provider.dart';
 import '../utils/date_time_utils.dart';
 import '../widgets/decryption_error_view.dart';
@@ -68,6 +70,9 @@ class GradesScreen extends StatelessWidget {
     final bottomClearance = LiquidGlassChromeScope.bottomBarClearanceOf(context);
     final isNarrow = MediaQuery.sizeOf(context).width < 360;
     final btnSize = isNarrow ? 34.0 : 38.0;
+    final isClassic = AppearanceProvider.isClassicUiOf(context);
+    final reduceTransparency =
+        GlassAccessibilityData.of(context).reduceTransparency;
 
     return AdaptivePageScaffold(
       toolbarHeight: toolbarHeight,
@@ -210,199 +215,204 @@ class GradesScreen extends StatelessWidget {
                         ),
                       ),
                     )
-                  : CustomScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      slivers: [
-                        SliverToBoxAdapter(child: SizedBox(height: topClearance)),
-                        // 顶部绩点学分统计液态玻璃卡片（随所选学期实时重算）
-                        if (summary != null)
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                              child: AdaptiveGlassCard(
-                                padding: EdgeInsets.zero,
-                                borderRadius: 24,
-                                classicColor: Colors.transparent,
-                                classicBorderColor: Colors.transparent,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: isDark
-                                          ? [
-                                              theme.colorScheme.primary.withValues(alpha: 0.80),
-                                              theme.colorScheme.tertiary.withValues(alpha: 0.72),
-                                            ]
-                                          : [
-                                              theme.colorScheme.primary.withValues(alpha: 0.88),
-                                              theme.colorScheme.tertiary.withValues(alpha: 0.82),
-                                            ],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
+                  : RepaintBoundary(
+                      child: CustomScrollView(
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                        physics: const BouncingScrollPhysics(),
+                        slivers: [
+                          SliverToBoxAdapter(child: SizedBox(height: topClearance)),
+                          // 顶部绩点学分统计渐变卡片（移除冗余实时着色器外层，随所选学期实时重算）
+                          if (summary != null)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                                child: RepaintBoundary(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: isDark
+                                            ? [
+                                                theme.colorScheme.primary.withValues(alpha: 0.80),
+                                                theme.colorScheme.tertiary.withValues(alpha: 0.72),
+                                              ]
+                                            : [
+                                                theme.colorScheme.primary.withValues(alpha: 0.88),
+                                                theme.colorScheme.tertiary.withValues(alpha: 0.82),
+                                              ],
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                      ),
+                                      borderRadius: BorderRadius.circular(24),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(alpha: isDark ? 0.22 : 0.42),
+                                        width: 1.0,
+                                      ),
                                     ),
-                                    borderRadius: BorderRadius.circular(24),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(alpha: isDark ? 0.22 : 0.42),
-                                      width: 1.0,
-                                    ),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(20),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            Expanded(
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(
-                                                    provider.isAllSemesters
-                                                        ? Icons.workspace_premium_rounded
-                                                        : Icons.filter_alt_rounded,
-                                                    size: 15,
-                                                    color: Colors.white70,
-                                                  ),
-                                                  const SizedBox(width: 5),
-                                                  Flexible(
-                                                    child: Text(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(20),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Expanded(
+                                                child: Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
                                                       provider.isAllSemesters
-                                                          ? '累计学业表现'
-                                                          : '${provider.selectedSemester} 学期表现',
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        color: Colors.white,
-                                                        fontSize: 13,
-                                                        fontWeight: FontWeight.w600,
+                                                          ? Icons.workspace_premium_rounded
+                                                          : Icons.filter_alt_rounded,
+                                                      size: 15,
+                                                      color: Colors.white70,
+                                                    ),
+                                                    const SizedBox(width: 5),
+                                                    Flexible(
+                                                      child: Text(
+                                                        provider.isAllSemesters
+                                                            ? '累计学业表现'
+                                                            : '${provider.selectedSemester} 学期表现',
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        style: const TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: 13,
+                                                          fontWeight: FontWeight.w600,
+                                                        ),
                                                       ),
                                                     ),
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 9,
+                                                  vertical: 3,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white.withValues(alpha: 0.22),
+                                                  borderRadius: BorderRadius.circular(12),
+                                                  border: Border.all(
+                                                    color: Colors.white.withValues(alpha: 0.25),
+                                                    width: 0.7,
                                                   ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 9,
-                                                vertical: 3,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: Colors.white.withValues(alpha: 0.22),
-                                                borderRadius: BorderRadius.circular(12),
-                                                border: Border.all(
-                                                  color: Colors.white.withValues(alpha: 0.25),
-                                                  width: 0.7,
+                                                ),
+                                                child: Text(
+                                                  '共计 ${summary.totalCourses} 门课程',
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 11,
+                                                  ),
                                                 ),
                                               ),
-                                              child: Text(
-                                                '共计 ${summary.totalCourses} 门课程',
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 11,
+                                            ],
+                                          ),
+                                          const SizedBox(height: 16),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: _buildStatItem(
+                                                  '平均绩点 (GPA)',
+                                                  '${summary.averageGpa}',
+                                                  isLarge: true,
                                                 ),
                                               ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 16),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: _buildStatItem(
-                                                '平均绩点 (GPA)',
-                                                '${summary.averageGpa}',
-                                                isLarge: true,
+                                              Container(width: 1, height: 40, color: Colors.white24),
+                                              Expanded(
+                                                child: _buildStatItem(
+                                                  '平均加权成绩',
+                                                  '${summary.averageScore}分',
+                                                ),
                                               ),
-                                            ),
-                                            Container(width: 1, height: 40, color: Colors.white24),
-                                            Expanded(
-                                              child: _buildStatItem(
-                                                '平均加权成绩',
-                                                '${summary.averageScore}分',
+                                              Container(width: 1, height: 40, color: Colors.white24),
+                                              Expanded(
+                                                child: _buildStatItem(
+                                                  '总修学分',
+                                                  '${summary.totalCredits}',
+                                                ),
                                               ),
-                                            ),
-                                            Container(width: 1, height: 40, color: Colors.white24),
-                                            Expanded(
-                                              child: _buildStatItem(
-                                                '总修学分',
-                                                '${summary.totalCredits}',
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
+                                            ],
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
 
-                        // 学期筛选横向滑动条
-                        SliverToBoxAdapter(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: provider.availableSemesters.map((sem) {
-                                  final isSelected = sem == provider.selectedSemester;
-                                  return Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: FilterChip(
-                                      label: Text(sem),
-                                      selected: isSelected,
-                                      onSelected: (_) => provider.setSemester(sem),
-                                      backgroundColor: isDark
-                                          ? Colors.white.withValues(alpha: 0.08)
-                                          : Colors.white.withValues(alpha: 0.75),
-                                      selectedColor: theme.colorScheme.primaryContainer.withValues(
-                                        alpha: isDark ? 0.78 : 0.90,
+                          // 学期筛选横向滑动条
+                          SliverToBoxAdapter(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: provider.availableSemesters.map((sem) {
+                                    final isSelected = sem == provider.selectedSemester;
+                                    return Padding(
+                                      padding: const EdgeInsets.only(right: 8),
+                                      child: FilterChip(
+                                        label: Text(sem),
+                                        selected: isSelected,
+                                        onSelected: (_) {
+                                          if (!isSelected) {
+                                            AppearanceProvider.triggerSelectionHaptic(context);
+                                          }
+                                          provider.setSemester(sem);
+                                        },
+                                        backgroundColor: isDark
+                                            ? Colors.white.withValues(alpha: 0.08)
+                                            : Colors.white.withValues(alpha: 0.75),
+                                        selectedColor: theme.colorScheme.primaryContainer.withValues(
+                                          alpha: isDark ? 0.78 : 0.90,
+                                        ),
+                                        side: BorderSide(
+                                          color: isSelected
+                                              ? theme.colorScheme.primary.withValues(alpha: 0.45)
+                                              : (isDark
+                                                  ? Colors.white.withValues(alpha: 0.14)
+                                                  : Colors.white.withValues(alpha: 0.90)),
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(20),
+                                        ),
                                       ),
-                                      side: BorderSide(
-                                        color: isSelected
-                                            ? theme.colorScheme.primary.withValues(alpha: 0.45)
-                                            : (isDark
-                                                ? Colors.white.withValues(alpha: 0.14)
-                                                : Colors.white.withValues(alpha: 0.90)),
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                    ),
-                                  );
-                                }).toList(),
+                                    );
+                                  }).toList(),
+                                ),
                               ),
                             ),
                           ),
-                        ),
 
-                        // 成绩列表（采用轻量玻璃质感实体卡片，保证长列表 60/120fps）
-                        if (grades.isEmpty)
-                          SliverFillRemaining(
-                            hasScrollBody: false,
-                            child: Center(
-                              child: Text(
-                                '当前筛选学期暂无成绩',
-                                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                          // 成绩列表（采用轻量玻璃质感实体卡片，保证长列表 60/120fps）
+                          if (grades.isEmpty)
+                            SliverFillRemaining(
+                              hasScrollBody: false,
+                              child: Center(
+                                child: Text(
+                                  '当前筛选学期暂无成绩',
+                                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                                ),
                               ),
-                            ),
-                          )
-                        else
-                          SliverPadding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  final item = grades[index];
-                                  final scoreStyle = _resolveScoreColors(theme, item.score);
+                            )
+                          else
+                            SliverPadding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                              sliver: SliverList(
+                                delegate: SliverChildBuilderDelegate(
+                                  (context, index) {
+                                    final item = grades[index];
+                                    final scoreStyle = _resolveScoreColors(theme, item.score);
 
-                                  return LiquidGlassSurfaceCard(
-                                    margin: const EdgeInsets.only(bottom: 10),
-                                    padding: const EdgeInsets.all(16),
-                                    borderRadius: 18,
+                                    return LiquidGlassSurfaceCard(
+                                      isClassic: isClassic,
+                                      reduceTransparency: reduceTransparency,
+                                      margin: const EdgeInsets.only(bottom: 10),
+                                      padding: const EdgeInsets.all(16),
+                                      borderRadius: 18,
                                     child: Row(
                                       children: [
                                         Expanded(
@@ -491,6 +501,7 @@ class GradesScreen extends StatelessWidget {
                           ),
                         SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
                       ],
+                    ),
                     ),
     );
   }

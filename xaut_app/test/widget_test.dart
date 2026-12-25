@@ -182,6 +182,13 @@ void main() {
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
 
+    expect(find.text('设置与关于'), findsOneWidget);
+    expect(find.text('查看诊断摘要'), findsNothing);
+    expect(find.text('关于与法律条款'), findsNothing);
+
+    await tester.tap(find.text('设置与关于'));
+    await tester.pumpAndSettle();
+
     expect(find.text('查看诊断摘要'), findsOneWidget);
     expect(find.text('关于与法律条款'), findsOneWidget);
 

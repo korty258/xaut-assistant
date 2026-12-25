@@ -1,8 +1,10 @@
 import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:provider/provider.dart';
 import '../models/exam.dart';
+import '../providers/appearance_provider.dart';
 import '../providers/exams_provider.dart';
 import '../utils/date_time_utils.dart';
 import 'webview_login_screen.dart';
@@ -77,6 +79,9 @@ class ExamsScreen extends StatelessWidget {
     final bottomClearance = LiquidGlassChromeScope.bottomBarClearanceOf(context);
     final isNarrow = MediaQuery.sizeOf(context).width < 360;
     final btnSize = isNarrow ? 34.0 : 38.0;
+    final isClassic = AppearanceProvider.isClassicUiOf(context);
+    final reduceTransparency =
+        GlassAccessibilityData.of(context).reduceTransparency;
 
     return AdaptivePageScaffold(
       toolbarHeight: toolbarHeight,
@@ -152,7 +157,7 @@ class ExamsScreen extends StatelessWidget {
           size: btnSize,
           entries: [
             AdaptiveMenuAction(
-              title: '导出至系统日历 (.ics)',
+              title: '导出系统日历 (.ics)',
               icon: const Icon(Icons.calendar_month_rounded, size: 18),
               onTap: () => unawaited(CalendarExportDialog.show(context, preferExams: true)),
             ),
@@ -240,11 +245,13 @@ class ExamsScreen extends StatelessWidget {
                         ),
                       ),
                     )
-                  : ListView.builder(
-                      padding: EdgeInsets.fromLTRB(16, topClearance + 8, 16, bottomClearance),
-                      physics: const BouncingScrollPhysics(),
-                      itemCount: exams.length,
-                      itemBuilder: (context, index) {
+                  : RepaintBoundary(
+                      child: ListView.builder(
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                        padding: EdgeInsets.fromLTRB(16, topClearance + 8, 16, bottomClearance),
+                        physics: const BouncingScrollPhysics(),
+                        itemCount: exams.length,
+                        itemBuilder: (context, index) {
                         final item = exams[index];
                         final statusInfo = item.evaluateStatus(now);
                         final isFinished = statusInfo.isFinished;
@@ -265,6 +272,8 @@ class ExamsScreen extends StatelessWidget {
                         return Opacity(
                           opacity: isFinished ? 0.62 : 1.0,
                           child: LiquidGlassSurfaceCard(
+                            isClassic: isClassic,
+                            reduceTransparency: reduceTransparency,
                             margin: const EdgeInsets.only(bottom: 12),
                             borderRadius: 18,
                             borderColor: isUrgentNow
@@ -487,6 +496,7 @@ class ExamsScreen extends StatelessWidget {
                           ),
                         );
                       },
+                    ),
                     ),
     );
   }

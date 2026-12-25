@@ -143,7 +143,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: () => unawaited(provider.toggleOnlyCurrentWeek()),
+            onTap: () {
+              AppearanceProvider.triggerSelectionHaptic(context);
+              unawaited(provider.toggleOnlyCurrentWeek());
+            },
             borderRadius: BorderRadius.circular(18),
             child: Container(
               height: 32,
@@ -195,7 +198,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             : Colors.white.withValues(alpha: 0.45));
 
     return GlassButton.custom(
-      onTap: () => unawaited(provider.toggleOnlyCurrentWeek()),
+      onTap: () {
+        AppearanceProvider.triggerSelectionHaptic(context);
+        unawaited(provider.toggleOnlyCurrentWeek());
+      },
       label: isOnlyCurrent ? '当前仅本周，点击切换所有周' : '当前所有周，点击切换仅本周',
       width: 82,
       height: 34,
@@ -347,12 +353,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     onTap: () => unawaited(provider.resetToActualCurrentWeek()),
                   ),
                 AdaptiveMenuAction(
-                  title: '校准开学日期 / 当前周',
+                  title: '校准开学日期',
                   icon: const Icon(Icons.edit_calendar_rounded, size: 18),
                   onTap: () => unawaited(SemesterCalibrateDialog.show(context, provider)),
                 ),
                 AdaptiveMenuAction(
-                  title: '导出至系统日历 (.ics)',
+                  title: '导出系统日历 (.ics)',
                   icon: const Icon(Icons.calendar_month_rounded, size: 18),
                   onTap: () => unawaited(CalendarExportDialog.show(context)),
                 ),
@@ -437,10 +443,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             if (_isProgrammaticAnimating) return;
                             final newWeek = index + 1;
                             _lastSyncedWeek = newWeek;
+                            AppearanceProvider.triggerSelectionHaptic(context);
                             unawaited(provider.setCurrentWeek(newWeek));
                           },
                           itemBuilder: (context, pageIndex) {
                             final pageWeek = pageIndex + 1;
+                            final visibleDays =
+                                provider.getVisibleDaysForWeek(pageWeek);
                             return Column(
                               children: [
                                 // 星期与日期表头栏
@@ -448,6 +457,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                   provider: provider,
                                   week: pageWeek,
                                   todayWeekday: todayWeekday,
+                                  visibleDays: visibleDays,
                                 ),
                                 Divider(
                                   height: 1,
@@ -457,42 +467,43 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
                                 // 课表格子主体（底部留出悬浮导航栏安全空间，滑动时自然透过底栏折射）
                                 Expanded(
-                                  child: SingleChildScrollView(
-                                    physics: const BouncingScrollPhysics(),
-                                    padding: EdgeInsets.only(bottom: bottomClearance),
-                                    child: SizedBox(
-                                      height: SectionTimeline.sectionHeight *
-                                          SectionTimeline.totalSections,
-                                      child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          // 左侧节次与时间轴
-                                          const SectionTimeline(),
+                                  child: RepaintBoundary(
+                                    child: SingleChildScrollView(
+                                      physics: const BouncingScrollPhysics(),
+                                      padding: EdgeInsets.only(bottom: bottomClearance),
+                                      child: SizedBox(
+                                        height: SectionTimeline.sectionHeight *
+                                            SectionTimeline.totalSections,
+                                        child: Row(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            // 左侧节次与时间轴
+                                            const SectionTimeline(),
 
-                                          // 7天课程网格
-                                          ...List.generate(7, (dIndex) {
-                                            final dayOfWeek = dIndex + 1;
-                                            final cellDate = provider.getDateForWeekAndDay(
-                                              pageWeek,
-                                              dayOfWeek,
-                                            );
-                                            final isColToday = provider.hasSemesterStart
-                                                ? provider.isDateToday(cellDate)
-                                                : (dayOfWeek == todayWeekday);
+                                            // 动态可见天课程网格（自动收起无课周末时拓宽工作日卡片）
+                                            ...visibleDays.map((dayOfWeek) {
+                                              final cellDate = provider.getDateForWeekAndDay(
+                                                pageWeek,
+                                                dayOfWeek,
+                                              );
+                                              final isColToday = provider.hasSemesterStart
+                                                  ? provider.isDateToday(cellDate)
+                                                  : (dayOfWeek == todayWeekday);
 
-                                            return Expanded(
-                                              child: ScheduleDayColumn(
-                                                dayOfWeek: dayOfWeek,
-                                                courses: provider.getCoursesForDay(
-                                                  dayOfWeek,
-                                                  week: pageWeek,
+                                              return Expanded(
+                                                child: ScheduleDayColumn(
+                                                  dayOfWeek: dayOfWeek,
+                                                  courses: provider.getCoursesForDay(
+                                                    dayOfWeek,
+                                                    week: pageWeek,
+                                                  ),
+                                                  currentWeek: pageWeek,
+                                                  isToday: isColToday,
                                                 ),
-                                                currentWeek: pageWeek,
-                                                isToday: isColToday,
-                                              ),
-                                            );
-                                          }),
-                                        ],
+                                              );
+                                            }),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),

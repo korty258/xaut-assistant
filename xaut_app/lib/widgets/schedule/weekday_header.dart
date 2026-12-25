@@ -3,17 +3,19 @@ import 'package:flutter/material.dart';
 import '../../providers/schedule_provider.dart';
 import '../week_selector_sheet.dart';
 
-/// 顶部星期与公历日期栏 (周一 ~ 周日 + MM/dd)
+/// 顶部星期与公历日期栏 (默认周一 ~ 周日，支持按 visibleDays 动态收起无课周末)
 class WeekdayHeader extends StatelessWidget {
   final ScheduleProvider provider;
   final int week;
   final int todayWeekday;
+  final List<int> visibleDays;
 
   const WeekdayHeader({
     super.key,
     required this.provider,
     required this.week,
     required this.todayWeekday,
+    this.visibleDays = const [1, 2, 3, 4, 5, 6, 7],
   });
 
   @override
@@ -65,9 +67,8 @@ class WeekdayHeader extends StatelessWidget {
               ),
             ),
           ),
-          // 7天标题 + 对应公历日期 (如 10/26)
-          ...List.generate(7, (index) {
-            final day = index + 1;
+          // 可见星期标题 + 对应公历日期 (如 10/26)
+          ...visibleDays.where((day) => day >= 1 && day <= 7).map((day) {
             final cellDate = provider.getDateForWeekAndDay(week, day);
             final isToday = provider.hasSemesterStart
                 ? provider.isDateToday(cellDate)
@@ -95,7 +96,7 @@ class WeekdayHeader extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          days[index],
+                          days[day - 1],
                           style: TextStyle(
                             fontSize: isWide ? 13 : 12,
                             fontWeight: isToday ? FontWeight.w600 : FontWeight.w500,

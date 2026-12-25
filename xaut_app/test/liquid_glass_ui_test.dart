@@ -333,12 +333,20 @@ void main() {
       await _settleBounded(tester);
       expect(seeded.schedule.currentWeek, 12);
 
-      // 点击液态玻璃更多菜单打开诊断摘要入口
+      // 点击液态玻璃更多菜单，验证收口至「设置与关于」后打开设置抽屉检查支持项
       await tester.tap(find.byTooltip('更多操作').first);
+      await _settleBounded(tester);
+      expect(find.text('设置与关于'), findsOneWidget);
+      expect(find.text('减弱透明与动态模糊'), findsNothing);
+      expect(find.text('查看诊断摘要'), findsNothing);
+      expect(find.text('关于与法律条款'), findsNothing);
+      await tester.tap(find.text('设置与关于'));
       await _settleBounded(tester);
       expect(find.text('减弱透明与动态模糊'), findsOneWidget);
       expect(find.text('查看诊断摘要'), findsOneWidget);
       expect(find.text('关于与法律条款'), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭'));
+      await _settleBounded(tester);
       _expectNoException(tester);
     });
 
@@ -362,10 +370,14 @@ void main() {
       await _settleBounded(tester);
       expect(appearance.reduceTransparency, isFalse);
 
-      // 1. 打开更多菜单并开启「减弱透明与动态模糊」
+      // 1. 打开更多菜单 -> 设置与关于，开启「减弱透明与动态模糊」
       await tester.tap(find.byTooltip('更多操作').first);
       await _settleBounded(tester);
+      await tester.tap(find.text('设置与关于'));
+      await _settleBounded(tester);
       await tester.tap(find.text('减弱透明与动态模糊'));
+      await _settleBounded(tester);
+      await tester.tap(find.byTooltip('关闭'));
       await _settleBounded(tester);
 
       expect(appearance.reduceTransparency, isTrue);
@@ -383,10 +395,14 @@ void main() {
       expect(find.text('编译原理'), findsOneWidget);
       _expectNoException(tester);
 
-      // 3. 再次切换恢复标准液态玻璃模式
+      // 3. 再次通过设置抽屉切换恢复标准液态玻璃模式
       await tester.tap(find.byTooltip('更多操作').first);
       await _settleBounded(tester);
+      await tester.tap(find.text('设置与关于'));
+      await _settleBounded(tester);
       await tester.tap(find.text('减弱透明与动态模糊'));
+      await _settleBounded(tester);
+      await tester.tap(find.byTooltip('关闭'));
       await _settleBounded(tester);
 
       expect(appearance.reduceTransparency, isFalse);
@@ -471,10 +487,14 @@ void main() {
         await _settleBounded(tester);
         expect(find.text('学业成绩与绩点'), findsOneWidget);
 
-        // 1. 开启「减弱透明与动态模糊」
+        // 1. 通过设置抽屉开启「减弱透明与动态模糊」
         await tester.tap(find.byTooltip('更多操作').first);
         await _settleBounded(tester);
+        await tester.tap(find.text('设置与关于'));
+        await _settleBounded(tester);
         await tester.tap(find.text('减弱透明与动态模糊'));
+        await _settleBounded(tester);
+        await tester.tap(find.byTooltip('关闭'));
         await _settleBounded(tester);
 
         expect(find.byType(LegalGateScreen), findsNothing);
@@ -485,10 +505,14 @@ void main() {
         expect(GlassAccessibilityData.of(gradesCtxOn).reduceTransparency, isTrue);
         _expectNoException(tester);
 
-        // 2. 再次关闭「减弱透明与动态模糊」恢复标准模式
+        // 2. 再次通过设置抽屉关闭「减弱透明与动态模糊」恢复标准模式
         await tester.tap(find.byTooltip('更多操作').first);
         await _settleBounded(tester);
+        await tester.tap(find.text('设置与关于'));
+        await _settleBounded(tester);
         await tester.tap(find.text('减弱透明与动态模糊'));
+        await _settleBounded(tester);
+        await tester.tap(find.byTooltip('关闭'));
         await _settleBounded(tester);
 
         expect(find.byType(LegalGateScreen), findsNothing);
@@ -579,11 +603,15 @@ void main() {
 
         await tester.tap(find.byTooltip('更多操作').first);
         await _settleBounded(tester);
+        expect(find.text('设置与关于'), findsOneWidget);
+        expect(find.text('切换界面风格'), findsNothing);
+        await tester.tap(find.text('设置与关于'));
+        await _settleBounded(tester);
         expect(find.text('切换界面风格'), findsOneWidget);
         // 经典模式下隐藏仅针对液态玻璃的「减弱透明与动态模糊」
         expect(find.text('减弱透明与动态模糊'), findsNothing);
 
-        // 5. 菜单内切回「液态玻璃（新）」，验证仍停留在考试 Tab 且不重置法律门禁
+        // 5. 设置抽屉内切回「液态玻璃（新）」，验证仍停留在考试 Tab 且不重置法律门禁
         await tester.tap(find.text('切换界面风格'));
         await _settleBounded(tester);
         expect(find.byType(UiStylePickerDialog), findsOneWidget);
