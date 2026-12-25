@@ -65,6 +65,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _selectTab(int index) {
+    if (index != _currentIndex) {
+      AppearanceProvider.triggerSelectionHaptic(context);
+    }
     setState(() {
       _currentIndex = index;
       _mountedTabs.add(index);

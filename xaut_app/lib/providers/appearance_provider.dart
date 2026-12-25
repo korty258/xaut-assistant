@@ -1,5 +1,6 @@
 import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:provider/provider.dart';
@@ -19,18 +20,21 @@ typedef AppearanceStartupState = ({
   bool reduceTransparency,
   AppUiStyle uiStyle,
   bool hasChosenUiStyle,
+  bool hapticFeedbackEnabled,
 });
 
 /// 应用外观与无障碍视觉偏好管理（本地 SharedPreferences 持久化，撤回授权时同步清空）。
 class AppearanceProvider extends ChangeNotifier {
   static const String reduceTransparencyKey = 'jinhua_reduce_transparency_v1';
   static const String uiStyleKey = 'jinhua_ui_style_v1';
+  static const String hapticFeedbackKey = 'jinhua_haptic_feedback_v1';
   static const String _liquidGlassValue = 'liquid_glass';
   static const String _classicMaterialValue = 'classic_material';
 
   bool _reduceTransparency;
   AppUiStyle _uiStyle;
   bool _hasChosenUiStyle;
+  bool _hapticFeedbackEnabled;
 
   static bool _liquidGlassShadersWarmed = false;
   static Future<void>? _liquidGlassShaderWarmupInFlight;
@@ -89,9 +93,11 @@ class AppearanceProvider extends ChangeNotifier {
     bool initialReduceTransparency = false,
     AppUiStyle initialUiStyle = AppUiStyle.liquidGlass,
     bool initialHasChosenUiStyle = true,
+    bool initialHapticFeedbackEnabled = true,
   })  : _reduceTransparency = initialReduceTransparency,
         _uiStyle = initialUiStyle,
-        _hasChosenUiStyle = initialHasChosenUiStyle;
+        _hasChosenUiStyle = initialHasChosenUiStyle,
+        _hapticFeedbackEnabled = initialHapticFeedbackEnabled;
 
   /// 是否开启「减弱界面透明与动态模糊」（高对比实心表面 + 零自定义片段着色器模式）。
   bool get reduceTransparency => _reduceTransparency;
@@ -104,6 +110,9 @@ class AppearanceProvider extends ChangeNotifier {
 
   /// 用户是否已在首次安装或大版本更新后完成界面风格选择。
   bool get hasChosenUiStyle => _hasChosenUiStyle;
+
+  /// 是否开启轻微触觉反馈（默认开启，仅移动端生效）。
+  bool get hapticFeedbackEnabled => _hapticFeedbackEnabled;
 
   /// 将持久化字符串解码为 [AppUiStyle]，未记录或异常值返回 `null`。
   static AppUiStyle? decodeUiStyle(String? raw) {
@@ -147,22 +156,35 @@ class AppearanceProvider extends ChangeNotifier {
     }
   }
 
+  /// 冷启动前同步读取用户已保存的触觉反馈开关（默认开启）。
+  static Future<bool> loadHapticFeedbackEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(hapticFeedbackKey) ?? true;
+    } on Object catch (_) {
+      return true;
+    }
+  }
+
   /// 冷启动前一次性读取完整外观偏好与引导完成态。
   static Future<AppearanceStartupState> loadStartupState() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final reduce = prefs.getBool(reduceTransparencyKey) ?? false;
       final savedStyle = decodeUiStyle(prefs.getString(uiStyleKey));
+      final haptic = prefs.getBool(hapticFeedbackKey) ?? true;
       return (
         reduceTransparency: reduce,
         uiStyle: savedStyle ?? AppUiStyle.liquidGlass,
         hasChosenUiStyle: savedStyle != null,
+        hapticFeedbackEnabled: haptic,
       );
     } on Object catch (_) {
       return (
         reduceTransparency: false,
         uiStyle: AppUiStyle.liquidGlass,
         hasChosenUiStyle: false,
+        hapticFeedbackEnabled: true,
       );
     }
   }
@@ -232,16 +254,51 @@ class AppearanceProvider extends ChangeNotifier {
     }
   }
 
+  static bool _canTriggerHaptic(BuildContext context) {
+    if (kIsWeb) return false;
+    final isMobile = defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    if (!isMobile) return false;
+    return maybeRead(context)?.hapticFeedbackEnabled ?? true;
+  }
+
+  /// 仅在 Android / iOS 且启用触觉反馈时触发轻微选择反馈；桌面端与 Web 静默跳过。
+  static void triggerSelectionHaptic(BuildContext context) {
+    if (!_canTriggerHaptic(context)) return;
+    unawaited(HapticFeedback.selectionClick().catchError((_) {}));
+  }
+
+  /// 仅在 Android / iOS 且启用触觉反馈时触发轻触碰撞反馈；桌面端与 Web 静默跳过。
+  static void triggerLightImpact(BuildContext context) {
+    if (!_canTriggerHaptic(context)) return;
+    unawaited(HapticFeedback.lightImpact().catchError((_) {}));
+  }
+
+  /// 设置并持久化触觉反馈开关。
+  Future<void> setHapticFeedbackEnabled(bool value) async {
+    if (_hapticFeedbackEnabled == value) return;
+    _hapticFeedbackEnabled = value;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(hapticFeedbackKey, value);
+    } on Object catch (_) {
+      // 偏好写入异常不影响内存态即时生效
+    }
+  }
+
   /// 撤回法律授权后重置内存态偏好为默认值（并恢复未选择态）。
   void resetToDefault() {
     if (!_reduceTransparency &&
         _uiStyle == AppUiStyle.liquidGlass &&
-        !_hasChosenUiStyle) {
+        !_hasChosenUiStyle &&
+        _hapticFeedbackEnabled) {
       return;
     }
     _reduceTransparency = false;
     _uiStyle = AppUiStyle.liquidGlass;
     _hasChosenUiStyle = false;
+    _hapticFeedbackEnabled = true;
     notifyListeners();
   }
 }

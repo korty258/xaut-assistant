@@ -38,6 +38,7 @@ void main() async {
       initialReduceTransparency: appearanceStartup.reduceTransparency,
       initialUiStyle: appearanceStartup.uiStyle,
       initialHasChosenUiStyle: appearanceStartup.hasChosenUiStyle,
+      initialHapticFeedbackEnabled: appearanceStartup.hapticFeedbackEnabled,
     ),
   );
 }
@@ -47,6 +48,7 @@ class XautApp extends StatelessWidget {
   final bool initialReduceTransparency;
   final AppUiStyle initialUiStyle;
   final bool initialHasChosenUiStyle;
+  final bool initialHapticFeedbackEnabled;
 
   const XautApp({
     super.key,
@@ -54,6 +56,7 @@ class XautApp extends StatelessWidget {
     this.initialReduceTransparency = false,
     this.initialUiStyle = AppUiStyle.liquidGlass,
     this.initialHasChosenUiStyle = true,
+    this.initialHapticFeedbackEnabled = true,
   });
 
   static ThemeData _buildTheme(Brightness brightness) {
@@ -97,6 +100,7 @@ class XautApp extends StatelessWidget {
             initialReduceTransparency: initialReduceTransparency,
             initialUiStyle: initialUiStyle,
             initialHasChosenUiStyle: initialHasChosenUiStyle,
+            initialHapticFeedbackEnabled: initialHapticFeedbackEnabled,
           ),
         ),
         ChangeNotifierProvider(create: (_) => ScheduleProvider()),

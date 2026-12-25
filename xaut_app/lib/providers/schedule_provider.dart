@@ -18,6 +18,7 @@ class ScheduleProvider extends ChangeNotifier {
   int _currentWeek = 1;
   int _maxWeeks = 20;
   bool _onlyCurrentWeek = true; // 默认仅展示本周课程，避免重叠
+  bool _autoHideEmptyWeekend = true; // 默认自动收起无课周末
   bool _isLoading = true;
   bool _hasDecryptionError = false;
   bool _hasDataFormatError = false;
@@ -32,6 +33,7 @@ class ScheduleProvider extends ChangeNotifier {
   int get currentWeek => _currentWeek;
   int get maxWeeks => _maxWeeks;
   bool get onlyCurrentWeek => _onlyCurrentWeek;
+  bool get autoHideEmptyWeekend => _autoHideEmptyWeekend;
   bool get isLoading => _isLoading;
   bool get hasDecryptionError => _hasDecryptionError;
   bool get hasDataFormatError => _hasDataFormatError;
@@ -139,6 +141,8 @@ class ScheduleProvider extends ChangeNotifier {
 
     final savedWeek = await _effectiveStorage.loadCurrentWeekInstance();
     _onlyCurrentWeek = await _effectiveStorage.loadOnlyCurrentWeekInstance();
+    _autoHideEmptyWeekend =
+        await _effectiveStorage.loadAutoHideEmptyWeekendInstance();
     _lastSyncTime = await _effectiveStorage.loadLastSyncTimeInstance();
     _semesterStartDate =
         await _effectiveStorage.loadSemesterStartDateInstance();
@@ -522,6 +526,33 @@ class ScheduleProvider extends ChangeNotifier {
     await setOnlyCurrentWeek(!_onlyCurrentWeek);
   }
 
+  /// 切换无课周末自动收起模式
+  Future<void> setAutoHideEmptyWeekend(bool value) async {
+    if (_autoHideEmptyWeekend == value) return;
+    _autoHideEmptyWeekend = value;
+    notifyListeners();
+    await _effectiveStorage.saveAutoHideEmptyWeekendInstance(value);
+  }
+
+  /// 快速取反切换无课周末自动收起模式
+  Future<void> toggleAutoHideEmptyWeekend() async {
+    await setAutoHideEmptyWeekend(!_autoHideEmptyWeekend);
+  }
+
+  /// 计算指定教学周需要展示的星期列（1: 周一 .. 7: 周日）
+  List<int> getVisibleDaysForWeek(int week) {
+    if (!_autoHideEmptyWeekend) {
+      return const [1, 2, 3, 4, 5, 6, 7];
+    }
+    if (getCoursesForDay(7, week: week).isNotEmpty) {
+      return const [1, 2, 3, 4, 5, 6, 7];
+    }
+    if (getCoursesForDay(6, week: week).isNotEmpty) {
+      return const [1, 2, 3, 4, 5, 6];
+    }
+    return const [1, 2, 3, 4, 5];
+  }
+
   /// 导入并覆盖当前课表（先校验加密写入结果，再提交内存状态与同步时间）
   Future<void> updateCourses(List<Course> newCourses) async {
     final deduped = _deduplicateCourses(newCourses);
@@ -626,10 +657,11 @@ class ScheduleProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 撤回授权并清空本地偏好后，兜底重置课表全部内存态（含当前周与仅本周开关）
+  /// 撤回授权并清空本地偏好后，兜底重置课表全部内存态（含当前周、仅本周与无课周末开关）
   void resetInMemoryAfterRevoke() {
     _currentWeek = 1;
     _onlyCurrentWeek = false;
+    _autoHideEmptyWeekend = true;
     _lastEvaluatedDay = null;
     _lastCalibrationRollbackFailed = false;
     resetInMemoryAfterCorruptReset();

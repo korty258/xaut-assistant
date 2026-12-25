@@ -42,6 +42,7 @@ class StorageService {
   static const String _keyCourses = 'xaut_cached_courses';
   static const String _keyCurrentWeek = 'xaut_current_week';
   static const String _keyOnlyCurrentWeek = 'xaut_only_current_week';
+  static const String _keyAutoHideEmptyWeekend = 'xaut_auto_hide_empty_weekend';
   static const String _keyLastSync = 'xaut_last_sync';
   static const String keyLastGradesSync = 'xaut_last_grades_sync';
   static const String keyLastExamsSync = 'xaut_last_exams_sync';
@@ -391,6 +392,24 @@ class StorageService {
   Future<bool> loadOnlyCurrentWeekInstance() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(_keyOnlyCurrentWeek) ?? true;
+  }
+
+  /// 保存无课周末自动收起开关状态
+  static Future<bool> saveAutoHideEmptyWeekend(bool value) =>
+      _instance.saveAutoHideEmptyWeekendInstance(value);
+
+  Future<bool> saveAutoHideEmptyWeekendInstance(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.setBool(_keyAutoHideEmptyWeekend, value);
+  }
+
+  /// 加载无课周末自动收起开关状态 (默认 true: 自动收起空白周末)
+  static Future<bool> loadAutoHideEmptyWeekend() =>
+      _instance.loadAutoHideEmptyWeekendInstance();
+
+  Future<bool> loadAutoHideEmptyWeekendInstance() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyAutoHideEmptyWeekend) ?? true;
   }
 
   /// 保存本学期第 1 周周一基准日期 (YYYY-MM-DD)

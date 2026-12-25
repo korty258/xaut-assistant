@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -19,6 +20,7 @@ class WeekSwitcherCapsule extends StatelessWidget {
   });
 
   void _openSheet(BuildContext context) {
+    AppearanceProvider.triggerSelectionHaptic(context);
     WeekSelectorSheet.show(
       context,
       provider: provider,
@@ -148,7 +150,12 @@ class WeekSwitcherCapsule extends StatelessWidget {
           Tooltip(
             message: '上一周',
             child: InkWell(
-              onTap: canPrev ? () => provider.setCurrentWeek(provider.currentWeek - 1) : null,
+              onTap: canPrev
+                  ? () {
+                      AppearanceProvider.triggerSelectionHaptic(context);
+                      unawaited(provider.setCurrentWeek(provider.currentWeek - 1));
+                    }
+                  : null,
               borderRadius: const BorderRadius.horizontal(left: Radius.circular(20)),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(7, 5, 4, 5),
@@ -197,7 +204,12 @@ class WeekSwitcherCapsule extends StatelessWidget {
           Tooltip(
             message: '下一周',
             child: InkWell(
-              onTap: canNext ? () => provider.setCurrentWeek(provider.currentWeek + 1) : null,
+              onTap: canNext
+                  ? () {
+                      AppearanceProvider.triggerSelectionHaptic(context);
+                      unawaited(provider.setCurrentWeek(provider.currentWeek + 1));
+                    }
+                  : null,
               borderRadius: const BorderRadius.horizontal(right: Radius.circular(20)),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(4, 5, 7, 5),
