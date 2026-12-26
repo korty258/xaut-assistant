@@ -133,12 +133,12 @@ class CalendarExportService {
       }
     }
 
-    // 3. 导出考试日程事件 (严格基于真实教务字段，绝不包含座位号)
+    // 3. 导出考试日程事件 (严格基于真实教务字段)
     for (final exam in exams) {
       final parsed = exam.parseTimeRange();
       if (parsed.dateOnly == null) continue;
 
-      // 稳定确定性 UID（涵盖课程名、课程代码、时间、校区、考场与批次，严禁包含座位号；同文件内再用 seenUids 兜底去重）
+      // 稳定确定性 UID（涵盖课程名、课程代码、时间、校区、考场与批次；同文件内再用 seenUids 兜底去重）
       final examDetailDigest = _stableDigest(
         '${exam.courseCode.trim()}\u0000${exam.examTime.trim()}\u0000${exam.campus.trim()}\u0000${exam.room.trim()}\u0000${exam.batch.trim()}',
       );
@@ -165,7 +165,7 @@ class CalendarExportService {
 
       _emit(buffer, 'SUMMARY:${_escapeText('【期末考试】${exam.courseName}')}');
 
-      // 地点格式: 校区 + 考场教室 (无座位号)
+      // 地点格式: 校区 + 考场教室
       final locationParts = [exam.campus.trim(), exam.room.trim()].where((s) => s.isNotEmpty).toList();
       if (locationParts.isNotEmpty) {
         _emit(buffer, 'LOCATION:${_escapeText(locationParts.join(' '))}');

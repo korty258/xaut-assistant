@@ -1,5 +1,9 @@
+import 'package:encrypt/encrypt.dart' as enc;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xaut_app/models/grade.dart';
+import 'package:xaut_app/providers/grades_provider.dart';
+import 'package:xaut_app/services/app_crypto_service.dart';
 import 'package:xaut_app/services/grade_calculator.dart';
 
 void main() {
@@ -524,6 +528,124 @@ void main() {
       expect(summary.averageGpa, 2.50);
       // 总门数应按唯一课程标识去重：C001, C002, C003, C004 共 4 门（不因同课缓考或重复缓考虚增）
       expect(summary.totalCourses, 4);
+    });
+  });
+
+  group('GradesProvider 缓存一致性与失效刷新测试', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      AppCryptoService.setMockMasterKey(
+        enc.Key.fromBase64('MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE='),
+      );
+    });
+
+    tearDown(() {
+      AppCryptoService.resetForTesting();
+    });
+
+    test('availableSemesters / filteredGrades / summary / overallSummary 缓存复用并在变更时准确刷新', () async {
+      final provider = GradesProvider(nowProvider: () => DateTime(2026, 12, 26));
+      for (int i = 0; i < 40; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        if (!provider.isLoading) break;
+      }
+
+      int notifyCount = 0;
+      provider.addListener(() => notifyCount++);
+
+      // 空态缓存
+      expect(provider.availableSemesters, equals(['全部']));
+      expect(provider.filteredGrades, isEmpty);
+      expect(provider.summary, isNull);
+      expect(provider.overallSummary, isNull);
+
+      // 相同学期 setSemester 直接 return，不触发 notifyListeners
+      provider.setSemester('全部');
+      expect(notifyCount, 0);
+
+      final initialGrades = [
+        const GradeItem(
+          semester: '2026-2027-1',
+          courseCode: 'CS101',
+          courseName: '数据结构',
+          score: '90',
+          credit: 4.0,
+          gpa: 4.5,
+          category: '必修',
+          examType: '考试',
+        ),
+        const GradeItem(
+          semester: '2025-2026-2',
+          courseCode: 'MA101',
+          courseName: '线性代数',
+          score: '80',
+          credit: 3.0,
+          gpa: 3.5,
+          category: '必修',
+          examType: '考试',
+        ),
+      ];
+      await provider.updateGrades(initialGrades);
+
+      // 重复读取命中同一缓存实例
+      final sems1 = provider.availableSemesters;
+      final filtered1 = provider.filteredGrades;
+      final sum1 = provider.summary!;
+      final overall1 = provider.overallSummary!;
+      expect(identical(sems1, provider.availableSemesters), isTrue);
+      expect(identical(filtered1, provider.filteredGrades), isTrue);
+      expect(identical(sum1, provider.summary), isTrue);
+      expect(identical(overall1, provider.overallSummary), isTrue);
+      expect(sems1, equals(['全部', '2026-2027-1', '2025-2026-2']));
+      expect(sum1.totalCourses, 2);
+      expect(sum1.totalCredits, 7.0);
+      expect(overall1.totalCredits, 7.0);
+
+      // 切换至单学期后缓存失效并重算
+      final notifiesBeforeSwitch = notifyCount;
+      provider.setSemester('2026-2027-1');
+      expect(notifyCount, notifiesBeforeSwitch + 1);
+      final filteredSem = provider.filteredGrades;
+      final sumSem = provider.summary!;
+      expect(filteredSem.length, 1);
+      expect(filteredSem.first.courseName, '数据结构');
+      expect(sumSem.totalCredits, 4.0);
+      expect(sumSem.averageGpa, 4.5);
+      expect(provider.overallSummary!.totalCredits, 7.0);
+
+      // 再次设置同一学期不重复通知或重建缓存
+      provider.setSemester('2026-2027-1');
+      expect(notifyCount, notifiesBeforeSwitch + 1);
+      expect(identical(filteredSem, provider.filteredGrades), isTrue);
+      expect(identical(sumSem, provider.summary), isTrue);
+
+      // 更新成绩且原选中学期已不存在时自动回退至「全部」并刷新缓存
+      await provider.updateGrades([
+        const GradeItem(
+          semester: '2025-2026-1',
+          courseCode: 'PH101',
+          courseName: '大学物理',
+          score: '85',
+          credit: 2.0,
+          gpa: 4.0,
+          category: '必修',
+          examType: '考试',
+        ),
+      ]);
+      expect(provider.selectedSemester, '全部');
+      expect(provider.availableSemesters, equals(['全部', '2025-2026-1']));
+      expect(provider.filteredGrades.length, 1);
+      expect(provider.summary!.totalCredits, 2.0);
+      expect(provider.overallSummary!.totalCredits, 2.0);
+
+      // 内存重置后所有缓存同步清空
+      provider.resetInMemoryAfterCorruptReset();
+      expect(provider.availableSemesters, equals(['全部']));
+      expect(provider.filteredGrades, isEmpty);
+      expect(provider.summary, isNull);
+      expect(provider.overallSummary, isNull);
+
+      provider.dispose();
     });
   });
 }

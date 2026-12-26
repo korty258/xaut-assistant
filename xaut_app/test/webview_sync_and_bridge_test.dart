@@ -283,6 +283,279 @@ void main() {
 
       adapter.dispose();
     });
+
+    test('Lifecycle guards reject executeScript/executeBridgeScript when uninitialized or disposed', () async {
+      final adapter = WebViewPlatformAdapter();
+      expect(adapter.isInitialized, isFalse);
+      expect(adapter.isDisposed, isFalse);
+      expect(adapter.currentUrl, equals(WebViewConstants.defaultUrl));
+
+      // 未初始化状态下 executeScript / executeBridgeScript 必须抛出 StateError
+      await expectLater(
+        () => adapter.executeScript('1 + 1'),
+        throwsA(isA<StateError>().having((e) => e.message, 'message', contains('尚未就绪或已关闭'))),
+      );
+      await expectLater(
+        () => adapter.executeBridgeScript(
+          script: '/* noop */',
+          expectedType: 'sync_all_result',
+          requestId: 'req_uninit',
+        ),
+        throwsA(isA<StateError>().having((e) => e.message, 'message', contains('尚未就绪或已关闭'))),
+      );
+
+      // 未初始化状态下 navigateTo / reload 安全提前返回，不抛异常
+      await adapter.navigateTo('https://jwgl.xaut.edu.cn/jsxsd/');
+      await adapter.reload();
+
+      // 已销毁状态下同样拒绝执行且重复 dispose() 幂等
+      adapter.markInitializedForTest();
+      adapter.debugRawJsExecutor = (script) async {};
+      adapter.dispose();
+      expect(adapter.isDisposed, isTrue);
+      expect(adapter.isInitialized, isFalse);
+      expect(adapter.isLoading, isFalse);
+      expect(() => adapter.dispose(), returnsNormally);
+
+      await expectLater(
+        () => adapter.executeScript('1 + 1'),
+        throwsA(isA<StateError>().having((e) => e.message, 'message', contains('尚未就绪或已关闭'))),
+      );
+      await expectLater(
+        () => adapter.executeBridgeScript(
+          script: '/* noop */',
+          expectedType: 'sync_all_result',
+          requestId: 'req_disposed',
+        ),
+        throwsA(isA<StateError>().having((e) => e.message, 'message', contains('尚未就绪或已关闭'))),
+      );
+      await adapter.navigateTo('https://jwgl.xaut.edu.cn/jsxsd/');
+      await adapter.reload();
+      await adapter.clearCookiesAndCache();
+    });
+
+    test('Untrusted, HTTP, and about:blank pages are blocked by script guards and navigation simulation', () async {
+      final blockedUrls = <String>[];
+      final adapter = WebViewPlatformAdapter(
+        onBlockedUrl: blockedUrls.add,
+      );
+      adapter.debugRawJsExecutor = (script) async {};
+
+      for (final url in [
+        'https://evil.example.com/login',
+        'http://jwgl.xaut.edu.cn/jsxsd/',
+        'about:blank',
+      ]) {
+        adapter.markInitializedForTest(url);
+        await expectLater(
+          () => adapter.executeScript('document.title'),
+          throwsA(isA<StateError>().having((e) => e.message, 'message', contains('非校内受信任页面'))),
+        );
+        await expectLater(
+          () => adapter.executeBridgeScript(
+            script: '/* blocked */',
+            expectedType: 'sync_grades_result',
+            requestId: 'req_blocked_$url',
+          ),
+          throwsA(isA<StateError>().having((e) => e.message, 'message', contains('非校内受信任页面'))),
+        );
+      }
+
+      // 合法 URL 正常通过 executeScript
+      adapter.markInitializedForTest('https://jwgl.xaut.edu.cn/jsxsd/kscj/cjcx_list');
+      final executed = <String>[];
+      adapter.debugRawJsExecutor = (script) async {
+        executed.add(script);
+      };
+      await adapter.executeScript('document.title');
+      expect(executed, equals(['document.title']));
+
+      // navigateTo 拦截非校内链接并触发 onBlockedUrl + 取消进行中任务
+      final pending1 = adapter.executeBridgeScript(
+        script: '/* pending1 */',
+        expectedType: 'sync_all_result',
+        requestId: 'req_nav_block_1',
+      );
+      final expPending1 = expectLater(pending1, throwsA(isA<StateError>()));
+      await adapter.navigateTo('https://phishing.example.net/');
+      await expPending1;
+      expect(blockedUrls, contains('https://phishing.example.net/'));
+
+      // simulateUrlNavigationForTest：非校内拦截回退默认页；同路径仅 hash 变更不取消；跨路径跳转取消
+      final pending2 = adapter.executeBridgeScript(
+        script: '/* pending2 */',
+        expectedType: 'sync_all_result',
+        requestId: 'req_nav_hash_2',
+      );
+      adapter.simulateUrlNavigationForTest('https://jwgl.xaut.edu.cn/jsxsd/kscj/cjcx_list#section2');
+      expect(adapter.pendingRequestIdsForTest, contains('req_nav_hash_2'));
+
+      final expPending2 = expectLater(pending2, throwsA(isA<StateError>()));
+      adapter.simulateUrlNavigationForTest('https://jwgl.xaut.edu.cn/jsxsd/xskb/xskb_list.do');
+      await expPending2;
+      expect(adapter.pendingRequestIdsForTest, isEmpty);
+
+      final pending3 = adapter.executeBridgeScript(
+        script: '/* pending3 */',
+        expectedType: 'sync_all_result',
+        requestId: 'req_sim_block_3',
+      );
+      final expPending3 = expectLater(pending3, throwsA(isA<StateError>()));
+      adapter.simulateUrlNavigationForTest('http://jwgl.xaut.edu.cn/jsxsd/');
+      await expPending3;
+      expect(adapter.currentUrl, equals(WebViewConstants.defaultUrl));
+      expect(blockedUrls, contains('http://jwgl.xaut.edu.cn/jsxsd/'));
+
+      adapter.dispose();
+    });
+
+    test('Bridge handles malformed JSON, missing type, error payload, string data, and JS executor failure', () async {
+      final adapter = WebViewPlatformAdapter();
+      adapter.markInitializedForTest();
+      final executedScripts = <String>[];
+      adapter.debugRawJsExecutor = (script) async {
+        executedScripts.add(script);
+      };
+
+      // nextRequestId 单调递增且带前缀
+      final id1 = adapter.nextRequestId('custom');
+      final id2 = adapter.nextRequestId('custom');
+      expect(id1, startsWith('custom_'));
+      expect(id2, startsWith('custom_'));
+      expect(id1, isNot(equals(id2)));
+
+      // 畸形 JSON / 缺失 type / 非匹配 type / success: false 容错
+      final fOk = adapter.executeBridgeScript(
+        script: '/* ok */',
+        expectedType: 'sync_grades_result',
+        requestId: 'req_edge_ok',
+      );
+      expect(() => adapter.handleIncomingBridgeMessageForTest('{not-json'), returnsNormally);
+      expect(() => adapter.handleIncomingBridgeMessageForTest('12345'), returnsNormally);
+      expect(
+        () => adapter.handleIncomingBridgeMessageForTest(jsonEncode({
+          'requestId': 'req_edge_ok',
+          'success': true,
+        })),
+        returnsNormally,
+      );
+      expect(
+        () => adapter.handleIncomingBridgeMessageForTest(jsonEncode({
+          'requestId': 'req_edge_ok',
+          'type': 'other_type',
+          'success': true,
+          'data': 'ignored',
+        })),
+        returnsNormally,
+      );
+      expect(adapter.pendingRequestIdsForTest, contains('req_edge_ok'));
+
+      // 字符串 data 原样透传
+      adapter.handleIncomingBridgeMessageForTest(jsonEncode({
+        'requestId': 'req_edge_ok',
+        'type': 'sync_grades_result',
+        'success': true,
+        'data': 'raw-string-payload',
+      }));
+      expect(await fOk, equals('raw-string-payload'));
+      expect(adapter.pendingRequestIdsForTest, isEmpty);
+
+      // success: false 与 type: 'error' 完成为 StateError 并清理 pending
+      final fFail = adapter.executeBridgeScript(
+        script: '/* fail */',
+        expectedType: 'sync_exams_result',
+        requestId: 'req_edge_fail',
+      );
+      adapter.handleIncomingBridgeMessageForTest(jsonEncode({
+        'requestId': 'req_edge_fail',
+        'type': 'sync_exams_result',
+        'success': false,
+        'error': '脚本拦截失败',
+      }));
+      await expectLater(
+        fFail,
+        throwsA(isA<StateError>().having((e) => e.message, 'message', contains('脚本拦截失败'))),
+      );
+      expect(adapter.pendingRequestIdsForTest, isEmpty);
+
+      final fErrType = adapter.executeBridgeScript(
+        script: '/* err */',
+        expectedType: 'sync_course_result',
+        requestId: 'req_edge_err',
+      );
+      adapter.handleIncomingBridgeMessageForTest(jsonEncode({
+        'requestId': 'req_edge_err',
+        'type': 'error',
+      }));
+      await expectLater(
+        fErrType,
+        throwsA(isA<StateError>().having((e) => e.message, 'message', contains('同步脚本执行失败'))),
+      );
+      expect(adapter.pendingRequestIdsForTest, isEmpty);
+
+      // 超时会下发 __jinhuaAbortTask 并清理 pending
+      final abortedBefore = executedScripts.length;
+      await expectLater(
+        adapter.executeBridgeScript(
+          script: '/* timeout */',
+          expectedType: 'sync_all_result',
+          requestId: 'req_abort_check',
+          timeout: const Duration(milliseconds: 30),
+        ),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(adapter.pendingRequestIdsForTest, isEmpty);
+      expect(
+        executedScripts.skip(abortedBefore).any((s) => s.contains('__jinhuaAbortTask') && s.contains('req_abort_check')),
+        isTrue,
+      );
+
+      // JS 执行器直接抛错时自动清理 pending 并透传异常
+      adapter.debugRawJsExecutor = (script) async {
+        throw StateError('executor crashed');
+      };
+      await expectLater(
+        adapter.executeBridgeScript(
+          script: '/* crash */',
+          expectedType: 'sync_all_result',
+          requestId: 'req_exec_crash',
+        ),
+        throwsA(isA<StateError>().having((e) => e.message, 'message', contains('executor crashed'))),
+      );
+      expect(adapter.pendingRequestIdsForTest, isEmpty);
+
+      adapter.dispose();
+    });
+
+    test('handleWindowsLoadingStateChange cancels active tasks on reload and notifies page finish', () async {
+      int finishCount = 0;
+      final adapter = WebViewPlatformAdapter(
+        onPageLoadFinished: () => finishCount++,
+      );
+      adapter.markInitializedForTest();
+      adapter.debugRawJsExecutor = (script) async {};
+
+      // 从非 loading 切到 loading 时取消进行中的 Bridge 请求
+      final pending = adapter.executeBridgeScript(
+        script: '/* reload cancel */',
+        expectedType: 'sync_all_result',
+        requestId: 'req_win_reload',
+      );
+      final expPending = expectLater(pending, throwsA(isA<StateError>()));
+      adapter.handleWindowsLoadingStateChange(true);
+      await expPending;
+      expect(adapter.isLoading, isTrue);
+
+      // 切到 false 时触发 onPageLoadFinished
+      adapter.handleWindowsLoadingStateChange(false);
+      expect(adapter.isLoading, isFalse);
+      expect(finishCount, equals(1));
+
+      // dispose 后忽略状态变更
+      adapter.dispose();
+      adapter.handleWindowsLoadingStateChange(false);
+      expect(finishCount, equals(1));
+    });
   });
 
   group('3. ScheduleProvider.evaluateSemesterCalibration Pure Logic Tests', () {

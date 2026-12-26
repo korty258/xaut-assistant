@@ -419,6 +419,9 @@ class WebViewPlatformAdapter {
 
   /// 安全执行同步 JS 表达式（用于轻量级无副作用的 DOM 读取，30秒超时）
   Future<dynamic> executeScript(String script) async {
+    if (_isDisposed || !isInitialized) {
+      throw StateError('内置浏览器尚未就绪或已关闭');
+    }
     if (!isAllowedUrl(currentUrl) || currentUrl == 'about:blank') {
       throw StateError('当前处于非校内受信任页面 ($currentUrl)，已拒绝执行脚本');
     }
@@ -450,6 +453,9 @@ class WebViewPlatformAdapter {
     void Function(String message)? onProgress,
     Duration timeout = const Duration(seconds: 35),
   }) async {
+    if (_isDisposed || !isInitialized) {
+      throw StateError('内置浏览器尚未就绪或已关闭');
+    }
     if (!isAllowedUrl(currentUrl) || currentUrl == 'about:blank') {
       throw StateError('当前处于非校内受信任页面 ($currentUrl)，已拒绝执行同步脚本');
     }

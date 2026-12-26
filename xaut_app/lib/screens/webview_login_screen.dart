@@ -194,8 +194,8 @@ class _WebViewLoginScreenState extends State<WebViewLoginScreen> {
 
   @override
   void dispose() {
-    _adapter.dispose();
     _coordinator.dispose();
+    _adapter.dispose();
     super.dispose();
   }
 

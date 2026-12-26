@@ -343,6 +343,11 @@ function loadSyncScriptTemplates() {
     /static const String checkAuthJs = r?'''([\s\S]*?)''';/,
     'checkAuthJs'
   );
+  const postToFlutterJs = extractTriple(
+    fragmentsCode,
+    /static const String postToFlutterJs = r?'''([\s\S]*?)''';/,
+    'postToFlutterJs'
+  );
   const bridgeRuntimeJs = extractTriple(
     fragmentsCode,
     /static const String bridgeRuntimeJs = r?'''([\s\S]*?)''';/,
@@ -353,27 +358,82 @@ function loadSyncScriptTemplates() {
     /static const String examScheduleAsyncJs = r?'''([\s\S]*?)''';/,
     'examScheduleAsyncJs'
   );
-  const helperTemplate = extractTriple(
+  const preludeTemplate = extractTriple(
     builderCode,
-    /static String buildAsyncBridgeHelperJs[\s\S]*?return '''([\s\S]*?)''';/,
-    'buildAsyncBridgeHelperJs'
+    /static String buildBridgePreludeJs[\s\S]*?return '''([\s\S]*?)''';/,
+    'buildBridgePreludeJs'
+  );
+  const runtimeTemplate = extractTriple(
+    builderCode,
+    /static String buildPostGuardRuntimeJs[\s\S]*?return '''([\s\S]*?)''';/,
+    'buildPostGuardRuntimeJs'
   );
   const syncAllTemplate = extractTriple(
     builderCode,
     /static Future<String> buildSyncAllInjectionScript[\s\S]*?return '''([\s\S]*?)''';/,
     'buildSyncAllInjectionScript'
   );
+  const gradesTemplate = extractTriple(
+    builderCode,
+    /static Future<String> buildGradesInjectionScript[\s\S]*?return '''([\s\S]*?)''';/,
+    'buildGradesInjectionScript'
+  );
+  const weekDetectTemplate = extractTriple(
+    builderCode,
+    /static Future<String> buildWeekDetectScript[\s\S]*?return '''([\s\S]*?)''';/,
+    'buildWeekDetectScript'
+  );
+  const courseTemplate = extractTriple(
+    builderCode,
+    /static Future<String> buildCourseInjectionScript[\s\S]*?return '''([\s\S]*?)''';/,
+    'buildCourseInjectionScript'
+  );
+  const examsTemplate = extractTriple(
+    builderCode,
+    /static Future<String> buildExamsInjectionScript[\s\S]*?return '''([\s\S]*?)''';/,
+    'buildExamsInjectionScript'
+  );
 
-  function buildHelperJs(requestId, timeoutMs = 30000) {
-    return helperTemplate
+  function buildPreludeJs(requestId, timeoutMs = 30000) {
+    return preludeTemplate
       .replace(/\$safeRequestId/g, JSON.stringify(requestId))
       .replace(/\$timeoutMs/g, String(timeoutMs))
+      .replace(/\$\{SyncScriptFragments\.postToFlutterJs\}/g, postToFlutterJs);
+  }
+
+  function buildRuntimeJs() {
+    return runtimeTemplate
       .replace(/\$\{SyncScriptFragments\.bridgeRuntimeJs\}/g, bridgeRuntimeJs)
       .replace(/\$checkAuthJs/g, checkAuthJs)
       .replace(/\$\{ExamSyncScriptFragment\.examScheduleAsyncJs\}/g, examScheduleAsyncJs);
   }
 
-  return { originGuardJs, checkAuthJs, buildHelperJs, syncAllTemplate };
+  function buildHelperJs(requestId, timeoutMs = 30000) {
+    return `${buildPreludeJs(requestId, timeoutMs)}\n${buildRuntimeJs()}`;
+  }
+
+  function assembleScript(template, requestId, parserJsCode, timeoutMs = 30000) {
+    return template
+      .replace(/\$preludeJs/g, buildPreludeJs(requestId, timeoutMs))
+      .replace(/\$originGuardJs/g, originGuardJs)
+      .replace(/\$jsCode/g, parserJsCode)
+      .replace(/\$runtimeJs/g, buildRuntimeJs())
+      .replace(/\\\$/g, '$');
+  }
+
+  return {
+    originGuardJs,
+    checkAuthJs,
+    buildPreludeJs,
+    buildRuntimeJs,
+    buildHelperJs,
+    assembleScript,
+    syncAllTemplate,
+    gradesTemplate,
+    weekDetectTemplate,
+    courseTemplate,
+    examsTemplate,
+  };
 }
 
 test('6. 考试异步拉取状态机回归测试 (fetchExamScheduleAsync)', async (t) => {
@@ -577,7 +637,7 @@ test('6. 考试异步拉取状态机回归测试 (fetchExamScheduleAsync)', asyn
 });
 
 test('7. 一键全量同步脚本登录态前置检测回归测试 (buildSyncAllInjectionScript)', async () => {
-  const { originGuardJs, buildHelperJs, syncAllTemplate } = loadSyncScriptTemplates();
+  const { assembleScript, syncAllTemplate } = loadSyncScriptTemplates();
 
   const parserJsPath = path.join(__dirname, '../xaut_app/assets/js/qiangzhi_parser.js');
   const parserJsCode = fs.readFileSync(parserJsPath, 'utf8');
@@ -602,12 +662,7 @@ test('7. 一键全量同步脚本登录态前置检测回归测试 (buildSyncAll
     },
   };
 
-  const helperJs = buildHelperJs('test_req_sync_all', 30000);
-  const script = syncAllTemplate
-    .replace(/\$originGuardJs/g, originGuardJs)
-    .replace(/\$jsCode/g, parserJsCode)
-    .replace(/\$helperJs/g, helperJs)
-    .replace(/\\\$/g, '$');
+  const script = assembleScript(syncAllTemplate, 'test_req_sync_all', parserJsCode, 30000);
 
   const rawResult = await win.eval(script);
   const parsed = JSON.parse(rawResult);
@@ -703,7 +758,7 @@ test('8. 教学评价未完成拦截检测回归测试 (detectQiangZhiEvaluation
   });
 
   await t.test('一键全量同步脚本: cjcx_list 返回未评教 alert 时 status.grades 为 evaluation_required 而非 empty', async () => {
-    const { originGuardJs, buildHelperJs, syncAllTemplate } = loadSyncScriptTemplates();
+    const { assembleScript, syncAllTemplate } = loadSyncScriptTemplates();
     const parserJsPath = path.join(__dirname, '../xaut_app/assets/js/qiangzhi_parser.js');
     const parserJsCode = fs.readFileSync(parserJsPath, 'utf8');
     const timetableHtml = fs.readFileSync(path.join(__dirname, 'fixtures/timetable_full.html'), 'utf8');
@@ -737,12 +792,7 @@ test('8. 教学评价未完成拦截检测回归测试 (detectQiangZhiEvaluation
       },
     };
 
-    const helperJs = buildHelperJs('test_req_eval_block', 30000);
-    const script = syncAllTemplate
-      .replace(/\$originGuardJs/g, originGuardJs)
-      .replace(/\$jsCode/g, parserJsCode)
-      .replace(/\$helperJs/g, helperJs)
-      .replace(/\\\$/g, '$');
+    const script = assembleScript(syncAllTemplate, 'test_req_eval_block', parserJsCode, 30000);
 
     const rawResult = await win.eval(script);
     const parsed = JSON.parse(rawResult);
@@ -830,4 +880,72 @@ test('9. fetchHtmlWithMetaAsync 响应体读取超时与外部中止回归测试
     assert.equal(win.__testTaskState.controllers.length, 0, '外部中止后 controllers 必须清空');
     assert.equal(win.__jinhuaActiveTasks.req_body_abort, undefined);
   });
+});
+
+test('10. originGuardJs 拦截非受信任域名与 HTTP 降级页时立即回传错误且不污染活动任务', async (t) => {
+  const {
+    assembleScript,
+    syncAllTemplate,
+    gradesTemplate,
+    weekDetectTemplate,
+    courseTemplate,
+    examsTemplate,
+  } = loadSyncScriptTemplates();
+
+  const cases = [
+    { name: 'buildSyncAllInjectionScript', template: syncAllTemplate, expectedType: 'sync_all_result' },
+    { name: 'buildGradesInjectionScript', template: gradesTemplate, expectedType: 'sync_grades_result' },
+    { name: 'buildCourseInjectionScript', template: courseTemplate, expectedType: 'sync_course_result' },
+    { name: 'buildWeekDetectScript', template: weekDetectTemplate, expectedType: 'detect_week_result' },
+    { name: 'buildExamsInjectionScript', template: examsTemplate, expectedType: 'sync_exams_result' },
+  ];
+
+  const untrustedUrls = [
+    'https://evil.example.com/phishing',
+    'http://jwgl.xaut.edu.cn/jsxsd/',
+  ];
+
+  for (const url of untrustedUrls) {
+    for (const c of cases) {
+      await t.test(`${c.name} @ ${url}`, async () => {
+        const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', {
+          url,
+          runScripts: 'dangerously',
+        });
+        const win = dom.window;
+
+        let parserExecuted = false;
+        win.__markParserExecuted = () => {
+          parserExecuted = true;
+        };
+
+        const bridgedMessages = [];
+        win.JinhuaBridge = {
+          postMessage(raw) {
+            bridgedMessages.push(JSON.parse(raw));
+          },
+        };
+
+        const reqId = `req_untrusted_${c.expectedType}`;
+        const script = assembleScript(c.template, reqId, 'window.__markParserExecuted();', 30000);
+
+        const evalReturn = win.eval(script);
+        // postToFlutter 在 catch(e) 中必须同步立即触发，避免 Flutter 端 35s 假卡死
+        assert.equal(bridgedMessages.length, 1, 'originGuard 拦截时必须立即同步调用 postMessage');
+        assert.equal(bridgedMessages[0].requestId, reqId);
+        assert.equal(bridgedMessages[0].type, c.expectedType);
+        assert.equal(bridgedMessages[0].success, false);
+        assert.ok(
+          bridgedMessages[0].error && bridgedMessages[0].error.includes('Blocked script execution on untrusted origin'),
+          `预期包含 originGuard 拦截错误文本，实际: ${bridgedMessages[0].error}`
+        );
+        assert.equal(parserExecuted, false, '未通过受信任校验前严禁执行业务解析脚本');
+        assert.equal(win.__jinhuaActiveTasks, undefined, '拦截场景严禁向 window.__jinhuaActiveTasks 残留任务');
+
+        const rawJson = await evalReturn;
+        const parsedRet = JSON.parse(rawJson);
+        assert.ok(parsedRet.error && parsedRet.error.includes('Blocked script execution on untrusted origin'));
+      });
+    }
+  }
 });
