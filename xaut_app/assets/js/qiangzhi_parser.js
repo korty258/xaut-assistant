@@ -499,7 +499,7 @@ function detectQiangZhiEvaluationRequired(doc = null, rawHtml = "", url = "", gr
 }
 
 
-// ==================== 3. 考试安排解析模块 (已去除无用座位号) ====================
+// ==================== 3. 考试安排解析模块 (仅提取真实教务字段) ====================
 
 function parseQiangZhiExams(doc = document) {
   const exams = [];

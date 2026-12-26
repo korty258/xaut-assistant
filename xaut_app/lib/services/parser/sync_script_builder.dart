@@ -29,8 +29,8 @@ class SyncScriptBuilder {
   /// 统一提取的统一身份认证 (CAS) 与登录状态检测函数常量（向后兼容透传）
   static const String checkAuthJs = SyncScriptFragments.checkAuthJs;
 
-  /// 跨端原生消息桥接与异步 Fetch / 校历探测公共 JS 工具片段
-  static String buildAsyncBridgeHelperJs({
+  /// Origin 守卫前最小前置初始化片段（声明 reqId/timeoutMs/taskState 与 postToFlutter，不注册全局活动任务）
+  static String buildBridgePreludeJs({
     required String requestId,
     required int timeoutMs,
   }) {
@@ -38,9 +38,28 @@ class SyncScriptBuilder {
     return '''
       var reqId = $safeRequestId;
       var timeoutMs = $timeoutMs;
+      var taskState = { aborted: false, controllers: [] };
+${SyncScriptFragments.postToFlutterJs}
+    ''';
+  }
+
+  /// Origin 守卫通过后挂载的任务管理、Fetch 与校历/考试异步工具片段
+  static String buildPostGuardRuntimeJs() {
+    return '''
 ${SyncScriptFragments.bridgeRuntimeJs}
 $checkAuthJs
 ${ExamSyncScriptFragment.examScheduleAsyncJs}
+    ''';
+  }
+
+  /// 跨端原生消息桥接与异步 Fetch / 校历探测公共 JS 工具片段
+  static String buildAsyncBridgeHelperJs({
+    required String requestId,
+    required int timeoutMs,
+  }) {
+    return '''
+${buildBridgePreludeJs(requestId: requestId, timeoutMs: timeoutMs)}
+${buildPostGuardRuntimeJs()}
     ''';
   }
 
@@ -50,16 +69,18 @@ ${ExamSyncScriptFragment.examScheduleAsyncJs}
     int timeoutMs = 12000,
   }) async {
     final jsCode = await loadParserJs();
-    final helperJs = buildAsyncBridgeHelperJs(
+    final preludeJs = buildBridgePreludeJs(
       requestId: requestId,
       timeoutMs: timeoutMs,
     );
+    final runtimeJs = buildPostGuardRuntimeJs();
     return '''
       (function() {
+        $preludeJs
         try {
           $originGuardJs
           $jsCode
-          $helperJs
+          $runtimeJs
           try {
             var allowSelect = window.location.href.indexOf('/jsxsd/xskb/') === -1;
             var info = parseQiangZhiTeachingWeek(document, allowSelect);
@@ -84,16 +105,18 @@ ${ExamSyncScriptFragment.examScheduleAsyncJs}
     int timeoutMs = 30000,
   }) async {
     final jsCode = await loadParserJs();
-    final helperJs = buildAsyncBridgeHelperJs(
+    final preludeJs = buildBridgePreludeJs(
       requestId: requestId,
       timeoutMs: timeoutMs,
     );
+    final runtimeJs = buildPostGuardRuntimeJs();
     return '''
       (async function() {
+        $preludeJs
         try {
           $originGuardJs
           $jsCode
-          $helperJs
+          $runtimeJs
           try {
             var isAuth = checkAuth(document, null, window.location.href);
             var kbTable = findTableAcrossFrames(document, function(d) {
@@ -129,16 +152,18 @@ ${ExamSyncScriptFragment.examScheduleAsyncJs}
     int timeoutMs = 30000,
   }) async {
     final jsCode = await loadParserJs();
-    final helperJs = buildAsyncBridgeHelperJs(
+    final preludeJs = buildBridgePreludeJs(
       requestId: requestId,
       timeoutMs: timeoutMs,
     );
+    final runtimeJs = buildPostGuardRuntimeJs();
     return '''
       (function() {
+        $preludeJs
         try {
           $originGuardJs
           $jsCode
-          $helperJs
+          $runtimeJs
           try {
             var isAuth = checkAuth(document, null, window.location.href);
             var cjTable = findTableAcrossFrames(document, function(d) {
@@ -181,16 +206,18 @@ ${ExamSyncScriptFragment.examScheduleAsyncJs}
     int timeoutMs = 30000,
   }) async {
     final jsCode = await loadParserJs();
-    final helperJs = buildAsyncBridgeHelperJs(
+    final preludeJs = buildBridgePreludeJs(
       requestId: requestId,
       timeoutMs: timeoutMs,
     );
+    final runtimeJs = buildPostGuardRuntimeJs();
     return '''
       (async function() {
+        $preludeJs
         try {
           $originGuardJs
           $jsCode
-          $helperJs
+          $runtimeJs
           try {
             var currentUrl = window.location.href;
             var isAuth = checkAuth(document, null, currentUrl);
@@ -230,16 +257,18 @@ ${ExamSyncScriptFragment.examScheduleAsyncJs}
     int timeoutMs = 30000,
   }) async {
     final jsCode = await loadParserJs();
-    final helperJs = buildAsyncBridgeHelperJs(
+    final preludeJs = buildBridgePreludeJs(
       requestId: requestId,
       timeoutMs: timeoutMs,
     );
+    final runtimeJs = buildPostGuardRuntimeJs();
     return '''
       (async function() {
+        $preludeJs
         try {
           $originGuardJs
           $jsCode
-          $helperJs
+          $runtimeJs
 
           try {
             var result = {

@@ -5,7 +5,11 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xaut_app/main.dart';
 import 'package:xaut_app/models/course.dart';
+import 'package:xaut_app/models/grade.dart';
+import 'package:xaut_app/providers/appearance_provider.dart';
+import 'package:xaut_app/providers/grades_provider.dart';
 import 'package:xaut_app/providers/schedule_provider.dart';
+import 'package:xaut_app/screens/grades_screen.dart';
 import 'package:xaut_app/screens/legal_gate_screen.dart';
 import 'package:xaut_app/screens/schedule_screen.dart';
 import 'package:xaut_app/screens/webview_login_screen.dart';
@@ -216,5 +220,69 @@ void main() {
     // Off-campus domain must be rejected
     expect(WebViewLoginScreen.isAllowedUrl('https://www.baidu.com'), isFalse);
     expect(WebViewLoginScreen.isAllowedUrl('https://phishing-xaut.edu.cn.evil.com'), isFalse);
+  });
+
+  testWidgets('GradesScreen hides missing GPA sentinel (-1.0) as -- while preserving 0.0 and positive GPA', (WidgetTester tester) async {
+    AppCryptoService.allowInMemoryTestKey = true;
+    addTearDown(() => AppCryptoService.resetForTesting());
+
+    final gradesProvider = GradesProvider();
+    final appearanceProvider = AppearanceProvider();
+
+    await tester.runAsync(() async {
+      for (int i = 0; i < 40; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        if (!gradesProvider.isLoading) break;
+      }
+      await gradesProvider.updateGrades(const [
+        GradeItem(
+          semester: '2026-2027-1',
+          courseCode: 'MIL1001',
+          courseName: '军事理论',
+          score: '合格',
+          credit: 2.0,
+          gpa: -1.0,
+          category: '必修',
+          examType: '考查',
+        ),
+        GradeItem(
+          semester: '2026-2027-1',
+          courseCode: 'MATH1002',
+          courseName: '离散数学',
+          score: '60',
+          credit: 3.0,
+          gpa: 0.0,
+          category: '必修',
+          examType: '补考',
+        ),
+        GradeItem(
+          semester: '2026-2027-1',
+          courseCode: 'CS1003',
+          courseName: '程序设计',
+          score: '87',
+          credit: 4.0,
+          gpa: 4.2,
+          category: '必修',
+          examType: '考试',
+        ),
+      ]);
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppearanceProvider>.value(value: appearanceProvider),
+          ChangeNotifierProvider<GradesProvider>.value(value: gradesProvider),
+        ],
+        child: const MaterialApp(home: GradesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('绩点: --'), findsOneWidget);
+    expect(find.text('绩点: 0.0'), findsOneWidget);
+    expect(find.text('绩点: 4.2'), findsOneWidget);
+    expect(find.textContaining('绩点: -1'), findsNothing);
+    expect(find.textContaining('-1.0'), findsNothing);
   });
 }

@@ -35,12 +35,42 @@ class SyncScriptFragments {
     }
   ''';
 
-  /// 跨端原生消息桥接、AbortController 任务管理、异步 Fetch 与教学周回退探测运行时
+  /// 跨端原生消息发送函数片段（可在 Origin 守卫前独立初始化，确保拦截抛错时可立即回传）
+  static const String postToFlutterJs = r'''
+      function postToFlutter(msgObj) {
+        try {
+          if (typeof taskState !== 'undefined' && taskState && taskState.aborted && msgObj && msgObj.type !== 'aborted') {
+            return false;
+          }
+          if (typeof msgObj === 'object' && msgObj !== null) {
+            if (typeof reqId !== 'undefined' && reqId) {
+              msgObj.requestId = reqId;
+            }
+          }
+          var str = typeof msgObj === 'string' ? msgObj : JSON.stringify(msgObj);
+          if (typeof window !== 'undefined') {
+            if (window.JinhuaBridge && typeof window.JinhuaBridge.postMessage === 'function') {
+              window.JinhuaBridge.postMessage(str);
+              return true;
+            }
+            if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function') {
+              window.chrome.webview.postMessage(str);
+              return true;
+            }
+          }
+        } catch(e) {}
+        return false;
+      }
+  ''';
+
+  /// 跨端 AbortController 任务管理、异步 Fetch 与教学周回退探测运行时
   ///
-  /// 约定调用前已声明 `var reqId` 与 `var timeoutMs`。
+  /// 约定调用前已声明 `var reqId`、`var timeoutMs`、`var taskState` 与 `postToFlutter`。
   static const String bridgeRuntimeJs = r'''
       window.__jinhuaActiveTasks = window.__jinhuaActiveTasks || {};
-      var taskState = { aborted: false, controllers: [] };
+      var taskState = (typeof taskState !== 'undefined' && taskState)
+        ? taskState
+        : { aborted: false, controllers: [] };
       if (reqId) {
         window.__jinhuaActiveTasks[reqId] = taskState;
       }
@@ -71,31 +101,6 @@ class SyncScriptFragments {
           }
           window.__jinhuaActiveTasks = {};
         };
-      }
-
-      function postToFlutter(msgObj) {
-        try {
-          if (taskState.aborted && msgObj && msgObj.type !== 'aborted') {
-            return false;
-          }
-          if (typeof msgObj === 'object' && msgObj !== null) {
-            if (reqId) {
-              msgObj.requestId = reqId;
-            }
-          }
-          var str = typeof msgObj === 'string' ? msgObj : JSON.stringify(msgObj);
-          if (typeof window !== 'undefined') {
-            if (window.JinhuaBridge && typeof window.JinhuaBridge.postMessage === 'function') {
-              window.JinhuaBridge.postMessage(str);
-              return true;
-            }
-            if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function') {
-              window.chrome.webview.postMessage(str);
-              return true;
-            }
-          }
-        } catch(e) {}
-        return false;
       }
 
       var deadline = Date.now() + timeoutMs;

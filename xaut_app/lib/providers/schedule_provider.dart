@@ -660,7 +660,7 @@ class ScheduleProvider extends ChangeNotifier {
   /// 撤回授权并清空本地偏好后，兜底重置课表全部内存态（含当前周、仅本周与无课周末开关）
   void resetInMemoryAfterRevoke() {
     _currentWeek = 1;
-    _onlyCurrentWeek = false;
+    _onlyCurrentWeek = true;
     _autoHideEmptyWeekend = true;
     _lastEvaluatedDay = null;
     _lastCalibrationRollbackFailed = false;

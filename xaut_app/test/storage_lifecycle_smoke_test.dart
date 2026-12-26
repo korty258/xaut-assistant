@@ -463,7 +463,7 @@ void main() {
           await scheduleProvider.updateCourses([sampleCourseA]);
           await scheduleProvider.calibrateFromCurrentWeek(8, semester: '2026-2027-1');
           await scheduleProvider.setCurrentWeek(5);
-          await scheduleProvider.setOnlyCurrentWeek(true);
+          await scheduleProvider.setOnlyCurrentWeek(false);
           await gradesProvider.updateGrades([sampleGradeA, sampleGradeB]);
           gradesProvider.setSemester('2025-2026-1');
           await examsProvider.updateExams([sampleExamA]);
@@ -525,7 +525,7 @@ void main() {
         expect(scheduleProvider.semesterStartDate, isNull);
         expect(scheduleProvider.semesterName, isEmpty);
         expect(scheduleProvider.currentWeek, 1);
-        expect(scheduleProvider.onlyCurrentWeek, isFalse);
+        expect(scheduleProvider.onlyCurrentWeek, isTrue);
 
         expect(gradesProvider.grades, isEmpty);
         expect(gradesProvider.selectedSemester, '全部');

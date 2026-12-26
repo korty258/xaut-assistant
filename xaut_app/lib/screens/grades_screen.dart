@@ -441,7 +441,7 @@ class GradesScreen extends StatelessWidget {
                                                     ),
                                                   ),
                                                   Text(
-                                                    '绩点: ${item.gpa}',
+                                                    item.gpa >= 0 ? '绩点: ${item.gpa}' : '绩点: --',
                                                     style: TextStyle(
                                                       fontSize: 12,
                                                       color: theme.colorScheme.onSurfaceVariant,
