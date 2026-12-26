@@ -110,7 +110,7 @@ function Resolve-WindowsZipPath {
         if ($LASTEXITCODE -ne 0) {
             throw "Failed to inspect PR #$PrNum checks via gh."
         }
-        $checks = $checksOut | ConvertFrom-Json
+        $checks = @($checksOut | Out-String | ConvertFrom-Json)
         foreach ($c in $checks) {
             if ($c.link -match "/actions/runs/(\d+)") {
                 $runId = $Matches[1]
@@ -118,17 +118,33 @@ function Resolve-WindowsZipPath {
             }
         }
     } else {
-        $runsOut = & gh run list --branch main --status success --limit 5 --json databaseId,workflowName 2>&1
-        if ($LASTEXITCODE -eq 0) {
-            $runs = $runsOut | ConvertFrom-Json
-            if ($runs.Count -gt 0) {
-                $runId = [string]$runs[0].databaseId
+        $runsOut = & gh run list --workflow ci_cd.yml --status success --limit 20 --json databaseId,event 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to list successful ci_cd.yml workflow runs via gh. Please pass -PrNumber or -ZipPath explicitly."
+        }
+        $runs = @($runsOut | Out-String | ConvertFrom-Json)
+        foreach ($r in $runs) {
+            $candId = [string]$r.databaseId
+            if (-not $candId) {
+                continue
+            }
+            $artOut = & gh api "repos/{owner}/{repo}/actions/runs/$candId/artifacts" 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                continue
+            }
+            $artObj = $artOut | Out-String | ConvertFrom-Json
+            if ($artObj -and $artObj.artifacts) {
+                $winArt = @($artObj.artifacts | Where-Object { $_.name -eq "windows-zip" -and -not $_.expired })
+                if ($winArt.Count -gt 0) {
+                    $runId = $candId
+                    break
+                }
             }
         }
     }
 
     if (-not $runId) {
-        throw "Could not determine GitHub Actions run ID to download windows-zip artifact."
+        throw "Could not find a recent successful ci_cd.yml run containing an unexpired 'windows-zip' artifact. Please pass -PrNumber or -ZipPath explicitly."
     }
 
     Write-Host "Downloading windows-zip artifact from run $runId ..."
@@ -258,10 +274,10 @@ $state = if ($p) { "LOGGED_IN" } else { "LOCKED" }
         $autoLogonHost = Join-Path $tempHelperDir "volatile_autologon.ps1"
         $autoLogonContent = @"
 `$winlogon = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
-Set-ItemProperty -Path `$winlogon -Name 'AutoAdminLogon' -Value '1' -Force
-Set-ItemProperty -Path `$winlogon -Name 'AutoLogonCount' -Value 1 -Type DWord -Force
-Set-ItemProperty -Path `$winlogon -Name 'DefaultUserName' -Value '$escUser' -Force
-Set-ItemProperty -Path `$winlogon -Name 'DefaultPassword' -Value '$escPass' -Force
+New-ItemProperty -Path `$winlogon -Name 'AutoAdminLogon' -Value '1' -PropertyType String -Force | Out-Null
+New-ItemProperty -Path `$winlogon -Name 'AutoLogonCount' -Value 1 -PropertyType DWord -Force | Out-Null
+New-ItemProperty -Path `$winlogon -Name 'DefaultUserName' -Value '$escUser' -PropertyType String -Force | Out-Null
+New-ItemProperty -Path `$winlogon -Name 'DefaultPassword' -Value '$escPass' -PropertyType String -Force | Out-Null
 Restart-Computer -Force
 "@
         Write-Utf8NoBom -Path $autoLogonHost -Text $autoLogonContent

@@ -297,6 +297,7 @@ def run_android_qa(
         "release_apk_status": "SKIPPED_NO_APK",
         "release_apk_cold_start_ms": None,
         "emulator_stopped": False,
+        "warnings": [],
         "errors": [],
     }
 
@@ -448,20 +449,20 @@ def run_android_qa(
                     if start_res.returncode != 0:
                         result["errors"].append("Release APK cold start via `am start -W` failed.")
 
-        # Threshold checks.
+        # Threshold checks (non-fatal warnings; keep errors strictly for failures/crashes).
         gfx = result["gfxinfo"]
         if gfx.get("parsed") and gfx.get("total_frames", 0) > 0:
             if float(gfx["jank_percent"]) > result["jank_percent_threshold"]:
-                result["errors"].append(
+                result["warnings"].append(
                     f"Janky frames {gfx['jank_percent']}% exceeds threshold {result['jank_percent_threshold']}%."
                 )
             if float(gfx["p95_ms"]) > result["p95_ms_threshold"]:
-                result["errors"].append(
+                result["warnings"].append(
                     f"P95 frame time {gfx['p95_ms']}ms exceeds threshold {result['p95_ms_threshold']}ms."
                 )
 
         if not result["errors"] and result["e2e_passed"]:
-            result["status"] = "PASS"
+            result["status"] = "WARN" if result["warnings"] else "PASS"
     except Exception as exc:  # noqa: BLE001 - top-level runner records failure JSON
         result["errors"].append(str(exc))
         result["status"] = "FAIL"
@@ -498,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
         pr_number=args.pr,
     )
     print(f"Android QA status: {res['status']}")
-    return 0 if res["status"] == "PASS" else 1
+    return 0 if res["status"] in ("PASS", "WARN") else 1
 
 
 if __name__ == "__main__":

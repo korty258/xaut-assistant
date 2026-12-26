@@ -76,6 +76,13 @@ Future<void> _openSettingsSheet(WidgetTester tester) async {
   await _pumpFrames(tester, count: 6);
 }
 
+Future<void> _tapInSettingsSheet(WidgetTester tester, Finder target) async {
+  expect(target, findsOneWidget);
+  await tester.ensureVisible(target);
+  await _pumpFrames(tester, count: 2);
+  await tester.tap(target);
+}
+
 List<Course> _buildSyntheticCourses() {
   return const [
     Course(
@@ -374,32 +381,32 @@ void main() {
     _expectNoException(tester, 'Scenario 3 - Open AppSettingsSheet');
 
     // 切换「无课周末自动收起」
-    await tester.tap(find.text('无课周末自动收起'));
+    await _tapInSettingsSheet(tester, find.text('无课周末自动收起'));
     await _pumpFrames(tester, count: 4);
     expect(scheduleProvider.autoHideEmptyWeekend, isFalse);
-    await tester.tap(find.text('无课周末自动收起'));
+    await _tapInSettingsSheet(tester, find.text('无课周末自动收起'));
     await _pumpFrames(tester, count: 4);
     expect(scheduleProvider.autoHideEmptyWeekend, isTrue);
 
     // 切换「触觉反馈」
-    await tester.tap(find.text('触觉反馈'));
+    await _tapInSettingsSheet(tester, find.text('触觉反馈'));
     await _pumpFrames(tester, count: 4);
     expect(appearanceProvider.hapticFeedbackEnabled, isFalse);
-    await tester.tap(find.text('触觉反馈'));
+    await _tapInSettingsSheet(tester, find.text('触觉反馈'));
     await _pumpFrames(tester, count: 4);
     expect(appearanceProvider.hapticFeedbackEnabled, isTrue);
 
     // 切换「减弱透明与动态模糊」
-    await tester.tap(find.text('减弱透明与动态模糊'));
+    await _tapInSettingsSheet(tester, find.text('减弱透明与动态模糊'));
     await _pumpFrames(tester, count: 6);
     expect(appearanceProvider.reduceTransparency, isTrue);
-    await tester.tap(find.text('减弱透明与动态模糊'));
+    await _tapInSettingsSheet(tester, find.text('减弱透明与动态模糊'));
     await _pumpFrames(tester, count: 6);
     expect(appearanceProvider.reduceTransparency, isFalse);
     _expectNoException(tester, 'Scenario 3 - Toggle switches');
 
     // 切换风格：液态玻璃 -> 经典样式 -> 液态玻璃
-    await tester.tap(find.text('切换界面风格'));
+    await _tapInSettingsSheet(tester, find.text('切换界面风格'));
     await _pumpUntil(
       tester,
       () => find.byType(UiStylePickerDialog).evaluate().isNotEmpty,
@@ -414,7 +421,7 @@ void main() {
     _expectNoException(tester, 'Scenario 3 - Classic style');
 
     await _openSettingsSheet(tester);
-    await tester.tap(find.text('切换界面风格'));
+    await _tapInSettingsSheet(tester, find.text('切换界面风格'));
     await _pumpUntil(
       tester,
       () => find.byType(UiStylePickerDialog).evaluate().isNotEmpty,
@@ -519,7 +526,7 @@ void main() {
 
     // 打开设置抽屉 -> 查看诊断摘要
     await _openSettingsSheet(tester);
-    await tester.tap(find.text('查看诊断摘要'));
+    await _tapInSettingsSheet(tester, find.text('查看诊断摘要'));
     await _pumpUntil(
       tester,
       () => find.text('客户端脱敏诊断摘要').evaluate().isNotEmpty,
@@ -539,7 +546,7 @@ void main() {
 
     // 打开设置抽屉 -> 关于与法律条款 -> 撤回同意并清空
     await _openSettingsSheet(tester);
-    await tester.tap(find.text('关于与法律条款'));
+    await _tapInSettingsSheet(tester, find.text('关于与法律条款'));
     await _pumpUntil(
       tester,
       () => find.byType(LegalGateScreen).evaluate().isNotEmpty,

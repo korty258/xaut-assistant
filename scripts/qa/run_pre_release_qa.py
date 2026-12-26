@@ -52,6 +52,8 @@ def evaluate_android_verdict(
 
     if result.get("errors"):
         return "FAIL"
+    if result.get("warnings"):
+        return "WARN"
     return "PASS"
 
 
@@ -184,23 +186,25 @@ def render_markdown_report(
         lines.append("- 无截图文件")
 
     lines.extend(["", "## 三、错误与日志摘要", ""])
-    all_errors: list[str] = []
+    all_items: list[str] = []
     if android_result:
+        for w in android_result.get("warnings", []):
+            all_items.append(f"- [Android][WARN] {w}")
         for e in android_result.get("errors", []):
-            all_errors.append(f"- [Android] {e}")
+            all_items.append(f"- [Android][ERROR] {e}")
         for log_line in android_result.get("logcat_errors", [])[:15]:
-            all_errors.append(f"  - Logcat: `{log_line}`")
+            all_items.append(f"  - Logcat: `{log_line}`")
     if windows_result:
         for e in windows_result.get("errors", []):
-            all_errors.append(f"- [Windows] {e}")
+            all_items.append(f"- [Windows][ERROR] {e}")
         for ev in windows_result.get("crash_events", [])[:10]:
-            all_errors.append(
+            all_items.append(
                 f"  - EventLog ({ev.get('provider')} #{ev.get('event_id')}): `{ev.get('message', '')}`"
             )
-    if all_errors:
-        lines.extend(all_errors)
+    if all_items:
+        lines.extend(all_items)
     else:
-        lines.append("- 零异常、零崩溃。")
+        lines.append("- 零异常、零告警、零崩溃。")
 
     lines.append("")
     return "\n".join(lines)

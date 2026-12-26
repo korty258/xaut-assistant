@@ -111,6 +111,7 @@ class TestVerdictAndReport(unittest.TestCase):
             "release_apk_status": "SKIPPED_ABI_MISMATCH",
             "abi_list": "x86_64",
             "screenshot_path": "qa_reports/test/android/app_screen.png",
+            "warnings": [],
             "errors": [],
         }
         self.windows_ok = {
@@ -146,6 +147,29 @@ class TestVerdictAndReport(unittest.TestCase):
         high_p95 = dict(self.android_ok)
         high_p95["gfxinfo"] = dict(self.android_ok["gfxinfo"], p95_ms=29.0)
         self.assertEqual(evaluate_android_verdict(high_p95), "WARN")
+
+        warn_only = dict(
+            self.android_ok,
+            status="WARN",
+            warnings=["Janky frames 18.5% exceeds threshold 15.0%."],
+            errors=[],
+        )
+        self.assertEqual(evaluate_android_verdict(warn_only), "WARN")
+        self.assertEqual(compute_overall_verdict("WARN", "PASS"), "WARN")
+
+        md_warn = render_markdown_report(
+            run_id="20261226_223000",
+            android_result=warn_only,
+            windows_result=self.windows_ok,
+            android_skipped=False,
+            windows_skipped=False,
+            cold_start_ms_threshold=8000,
+        )
+        self.assertIn("[Android][WARN] Janky frames 18.5% exceeds threshold 15.0%.", md_warn)
+        self.assertIn("`WARN`", md_warn)
+
+        with_error = dict(warn_only, status="FAIL", errors=["Logcat fatal error"])
+        self.assertEqual(evaluate_android_verdict(with_error), "FAIL")
 
     def test_windows_thresholds_and_failures(self) -> None:
         slow = dict(self.windows_ok, cold_start_ms=9500)
