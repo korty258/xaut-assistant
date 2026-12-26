@@ -53,3 +53,7 @@ docs/
 # Node / JS Parser Tests
 node_modules/
 **/node_modules/
+
+# Local Pre-release QA Reports & Machine-specific Config
+qa_reports/
+scripts/qa/qa_local.json

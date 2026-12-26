@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Unit tests for pre-release QA automation parsers & report renderer."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+QA_DIR = Path(__file__).resolve().parent
+if str(QA_DIR) not in sys.path:
+    sys.path.insert(0, str(QA_DIR))
+
+from run_android_qa import (  # noqa: E402
+    check_arm64_abi_support,
+    filter_logcat_errors,
+    parse_am_start_total_time_ms,
+    parse_gfxinfo,
+)
+from run_pre_release_qa import (  # noqa: E402
+    compute_overall_verdict,
+    evaluate_android_verdict,
+    evaluate_windows_verdict,
+    render_markdown_report,
+)
+
+
+class TestGfxInfoParsing(unittest.TestCase):
+    def test_parse_typical_gfxinfo(self) -> None:
+        sample = """
+Applications Graphics Acceleration Info:
+Stats since: 1234567890ns
+Total frames rendered: 420
+Janky frames: 21 (5.00%)
+Janky frames (legacy): 18 (4.29%)
+50th percentile: 9ms
+90th percentile: 14ms
+95th percentile: 17.5ms
+99th percentile: 26ms
+"""
+        parsed = parse_gfxinfo(sample)
+        self.assertTrue(parsed["parsed"])
+        self.assertEqual(parsed["total_frames"], 420)
+        self.assertEqual(parsed["janky_frames"], 21)
+        self.assertAlmostEqual(parsed["jank_percent"], 5.0)
+        self.assertAlmostEqual(parsed["p50_ms"], 9.0)
+        self.assertAlmostEqual(parsed["p90_ms"], 14.0)
+        self.assertAlmostEqual(parsed["p95_ms"], 17.5)
+        self.assertAlmostEqual(parsed["p99_ms"], 26.0)
+
+    def test_parse_empty_gfxinfo(self) -> None:
+        parsed = parse_gfxinfo("")
+        self.assertFalse(parsed["parsed"])
+        self.assertEqual(parsed["total_frames"], 0)
+        self.assertEqual(parsed["jank_percent"], 0.0)
+
+
+class TestLogcatFiltering(unittest.TestCase):
+    def test_filters_critical_errors_only(self) -> None:
+        raw = "\n".join(
+            [
+                "12-26 21:00:00.000  123  456 E Tag: benign diagnostic message",
+                "12-26 21:00:01.000  123  456 E AndroidRuntime: FATAL EXCEPTION: main",
+                "12-26 21:00:02.000  123  456 E flutter : FlutterError: RenderFlex overflowed",
+                "12-26 21:00:03.000  123  456 E flutter : Unhandled Exception: StateError",
+                "12-26 21:00:04.000  123  456 E Camera: ignored warning",
+            ]
+        )
+        hits = filter_logcat_errors(raw)
+        self.assertEqual(len(hits), 3)
+        self.assertIn("FATAL EXCEPTION", hits[0])
+        self.assertIn("FlutterError", hits[1])
+        self.assertIn("Unhandled Exception", hits[2])
+
+    def test_empty_logcat(self) -> None:
+        self.assertEqual(filter_logcat_errors(""), [])
+
+
+class TestAbiAndStartTime(unittest.TestCase):
+    def test_arm64_abi_detection(self) -> None:
+        self.assertTrue(check_arm64_abi_support("arm64-v8a,armeabi-v7a,armeabi"))
+        self.assertTrue(check_arm64_abi_support("x86_64,arm64-v8a"))
+        self.assertFalse(check_arm64_abi_support("x86_64,x86"))
+        self.assertFalse(check_arm64_abi_support(""))
+
+    def test_parse_am_start_time(self) -> None:
+        out = "Status: ok\nTotalTime: 1342\nWaitTime: 1350\nComplete\n"
+        self.assertEqual(parse_am_start_total_time_ms(out), 1342)
+        self.assertIsNone(parse_am_start_total_time_ms("Status: error"))
+
+
+class TestVerdictAndReport(unittest.TestCase):
+    def setUp(self) -> None:
+        self.android_ok = {
+            "status": "PASS",
+            "e2e_passed": True,
+            "gfxinfo": {
+                "parsed": True,
+                "total_frames": 300,
+                "janky_frames": 12,
+                "jank_percent": 4.0,
+                "p50_ms": 8.0,
+                "p90_ms": 13.0,
+                "p95_ms": 16.0,
+                "p99_ms": 22.0,
+            },
+            "jank_percent_threshold": 15.0,
+            "p95_ms_threshold": 24.0,
+            "logcat_error_count": 0,
+            "logcat_errors": [],
+            "release_apk_status": "SKIPPED_ABI_MISMATCH",
+            "abi_list": "x86_64",
+            "screenshot_path": "qa_reports/test/android/app_screen.png",
+            "warnings": [],
+            "errors": [],
+        }
+        self.windows_ok = {
+            "status": "PASS",
+            "exe_exists": True,
+            "forbidden_exe_absent": True,
+            "flutter_assets_exists": True,
+            "vcruntime_exists": True,
+            "msvcp_exists": True,
+            "webview2_version": "132.0.2957.140",
+            "vcruntime_version": "14.42.34433.0",
+            "cold_start_ms": 2150,
+            "single_instance_ok": True,
+            "second_exit_code": 0,
+            "alive_process_count": 1,
+            "crash_event_count": 0,
+            "crash_events": [],
+            "errors": [],
+        }
+
+    def test_all_pass_verdict(self) -> None:
+        av = evaluate_android_verdict(self.android_ok)
+        wv = evaluate_windows_verdict(self.windows_ok, cold_start_ms_threshold=8000)
+        self.assertEqual(av, "PASS")
+        self.assertEqual(wv, "PASS")
+        self.assertEqual(compute_overall_verdict(av, wv), "PASS")
+
+    def test_android_thresholds_warn(self) -> None:
+        high_jank = dict(self.android_ok)
+        high_jank["gfxinfo"] = dict(self.android_ok["gfxinfo"], jank_percent=18.5)
+        self.assertEqual(evaluate_android_verdict(high_jank), "WARN")
+
+        high_p95 = dict(self.android_ok)
+        high_p95["gfxinfo"] = dict(self.android_ok["gfxinfo"], p95_ms=29.0)
+        self.assertEqual(evaluate_android_verdict(high_p95), "WARN")
+
+        warn_only = dict(
+            self.android_ok,
+            status="WARN",
+            warnings=["Janky frames 18.5% exceeds threshold 15.0%."],
+            errors=[],
+        )
+        self.assertEqual(evaluate_android_verdict(warn_only), "WARN")
+        self.assertEqual(compute_overall_verdict("WARN", "PASS"), "WARN")
+
+        md_warn = render_markdown_report(
+            run_id="20261226_223000",
+            android_result=warn_only,
+            windows_result=self.windows_ok,
+            android_skipped=False,
+            windows_skipped=False,
+            cold_start_ms_threshold=8000,
+        )
+        self.assertIn("[Android][WARN] Janky frames 18.5% exceeds threshold 15.0%.", md_warn)
+        self.assertIn("`WARN`", md_warn)
+
+        with_error = dict(warn_only, status="FAIL", errors=["Logcat fatal error"])
+        self.assertEqual(evaluate_android_verdict(with_error), "FAIL")
+
+    def test_windows_thresholds_and_failures(self) -> None:
+        slow = dict(self.windows_ok, cold_start_ms=9500)
+        self.assertEqual(evaluate_windows_verdict(slow, cold_start_ms_threshold=8000), "WARN")
+
+        legacy = dict(self.windows_ok, forbidden_exe_absent=False)
+        self.assertEqual(evaluate_windows_verdict(legacy, cold_start_ms_threshold=8000), "FAIL")
+
+        crashed = dict(self.windows_ok, crash_event_count=1)
+        self.assertEqual(evaluate_windows_verdict(crashed, cold_start_ms_threshold=8000), "FAIL")
+
+    def test_markdown_report_rendering(self) -> None:
+        md = render_markdown_report(
+            run_id="20261226_220000",
+            android_result=self.android_ok,
+            windows_result=self.windows_ok,
+            android_skipped=False,
+            windows_skipped=False,
+            cold_start_ms_threshold=8000,
+        )
+        self.assertIn("`PASS`", md)
+        self.assertIn("jinhua_assistant.exe", md)
+        self.assertIn("132.0.2957.140", md)
+        self.assertIn("SKIPPED_ABI_MISMATCH", md)
+        self.assertIn("qa_reports/test/android/app_screen.png", md)
+        self.assertNotIn("座位号", md)
+
+    def test_skipped_overall(self) -> None:
+        self.assertEqual(compute_overall_verdict("SKIPPED", "PASS"), "PASS")
+        self.assertEqual(compute_overall_verdict("SKIPPED", "FAIL"), "FAIL")
+        self.assertEqual(compute_overall_verdict("SKIPPED", "SKIPPED"), "WARN")
+
+
+if __name__ == "__main__":
+    unittest.main()

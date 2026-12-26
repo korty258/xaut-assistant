@@ -1,0 +1,29 @@
+{
+  "android": {
+    "avd_name": "",
+    "device_serial": "",
+    "adb_path": "",
+    "emulator_path": "",
+    "emulator_args": [
+      "-no-boot-anim",
+      "-no-audio",
+      "-gpu",
+      "auto"
+    ],
+    "stop_emulator_after_run": true,
+    "jank_percent_threshold": 15.0,
+    "p95_ms_threshold": 24.0
+  },
+  "vmware": {
+    "vmrun_path": "<PATH_TO_VMRUN_EXE>",
+    "vmcli_path": "<PATH_TO_VMCLI_EXE>",
+    "vmx_path": "<PATH_TO_VMX_FILE>",
+    "snapshot_name": "clean-with-runtimes",
+    "guest_user": "<GUEST_USERNAME>",
+    "guest_pass": "<GUEST_PASSWORD>",
+    "shared_host_dir": "<HOST_SHARED_FOLDER_PATH>",
+    "shared_guest_unc": "\\\\vmware-host\\Shared Folders\\shared",
+    "auto_logon_if_locked": true,
+    "cold_start_ms_threshold": 8000
+  }
+}
