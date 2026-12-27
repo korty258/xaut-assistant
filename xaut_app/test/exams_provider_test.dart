@@ -154,5 +154,51 @@ void main() {
       expect(statusAfterEnd.status, equals(ExamStatus.finished));
       expect(statusAfterEnd.badgeText, equals('已结束'));
     });
+
+    test('ExamsProvider caches sorted exams & upcomingCount per second bucket and invalidates on update/time change', () async {
+      DateTime currentNow = DateTime(2026, 11, 10, 9, 59, 59, 100);
+      final provider = ExamsProvider(nowProvider: () => currentNow);
+      expect(provider.hasExams, isFalse);
+
+      await provider.updateExams([
+        _makeExam(courseName: '考试B', examTime: '2026-11-10 10:30~12:00'),
+        _makeExam(courseName: '考试A', examTime: '2026-11-10 08:30~10:00'),
+      ]);
+      expect(provider.hasExams, isTrue);
+
+      // 同一秒桶内重复读取命中只读缓存实例
+      final firstRead = provider.exams;
+      final firstCount = provider.upcomingCount;
+      currentNow = DateTime(2026, 11, 10, 9, 59, 59, 900);
+      final secondRead = provider.exams;
+      expect(identical(firstRead, secondRead), isTrue);
+      expect(firstCount, equals(2));
+      expect(() => firstRead.clear(), throwsUnsupportedError);
+
+      // 时间跨入下一秒后（10:00:01，考试A已结束）缓存自动失效重算
+      currentNow = DateTime(2026, 11, 10, 10, 0, 1, 0);
+      final afterSecondTick = provider.exams;
+      expect(identical(firstRead, afterSecondTick), isFalse);
+      expect(provider.upcomingCount, equals(1));
+      expect(afterSecondTick.first.courseName, equals('考试B'));
+
+      // updateExams 与 refreshCountdown 主动清空缓存
+      await provider.updateExams([
+        _makeExam(courseName: '新考试', examTime: '2026-11-15 09:00~11:00'),
+      ]);
+      final afterUpdate = provider.exams;
+      expect(identical(afterSecondTick, afterUpdate), isFalse);
+      expect(afterUpdate.single.courseName, equals('新考试'));
+
+      provider.refreshCountdown();
+      final afterRefresh = provider.exams;
+      expect(identical(afterUpdate, afterRefresh), isFalse);
+
+      // resetInMemoryAfterCorruptReset 清空缓存与 hasExams
+      provider.resetInMemoryAfterCorruptReset();
+      expect(provider.hasExams, isFalse);
+      expect(provider.exams, isEmpty);
+      expect(provider.upcomingCount, equals(0));
+    });
   });
 }

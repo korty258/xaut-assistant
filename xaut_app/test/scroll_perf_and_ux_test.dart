@@ -727,5 +727,63 @@ void main() {
         _expectNoException(tester);
       },
     );
+
+    testWidgets(
+      'AppSettingsSheet hides haptic feedback toggle on Windows and shows it on Android',
+      (tester) async {
+        final schedule = ScheduleProvider();
+        await _waitForProviders(tester, schedule: schedule);
+        final appearance = AppearanceProvider(
+          initialUiStyle: AppUiStyle.liquidGlass,
+          initialHasChosenUiStyle: true,
+        );
+
+        Future<void> pumpAndOpenSheet(TargetPlatform platform) async {
+          debugDefaultTargetPlatformOverride = platform;
+          await tester.pumpWidget(
+            MultiProvider(
+              providers: [
+                ChangeNotifierProvider<ScheduleProvider>.value(value: schedule),
+                ChangeNotifierProvider<AppearanceProvider>.value(value: appearance),
+              ],
+              child: MaterialApp(
+                home: LiquidGlassChromeScope(
+                  hasHostBackdrop: true,
+                  hasBottomTabBar: true,
+                  child: Scaffold(
+                    body: Builder(
+                      builder: (ctx) => TextButton(
+                        onPressed: () => AppSettingsSheet.show(ctx),
+                        child: const Text('open-settings'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await _settleBounded(tester);
+          await tester.tap(find.text('open-settings'));
+          await _settleBounded(tester);
+        }
+
+        try {
+          await pumpAndOpenSheet(TargetPlatform.windows);
+          expect(find.byType(AppSettingsSheet), findsOneWidget);
+          expect(find.text('触觉反馈'), findsNothing);
+          await tester.tap(find.byTooltip('关闭'));
+          await _settleBounded(tester);
+
+          await pumpAndOpenSheet(TargetPlatform.android);
+          expect(find.byType(AppSettingsSheet), findsOneWidget);
+          expect(find.text('触觉反馈'), findsOneWidget);
+          await tester.tap(find.byTooltip('关闭'));
+          await _settleBounded(tester);
+          _expectNoException(tester);
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
   });
 }

@@ -290,7 +290,7 @@ def capture_live_app_screenshot(
     serial: str,
     screenshot_path: Path,
     *,
-    wait_seconds: float = 4.0,
+    wait_seconds: float = 8.0,
     fallback_apk_path: Path | None = None,
 ) -> bool:
     """Launch main activity, wait for rendering, capture PNG screenshot, and force-stop."""
@@ -520,7 +520,7 @@ def run_android_qa(
                     adb_path,
                     serial,
                     screenshot_path,
-                    wait_seconds=4.0,
+                    wait_seconds=8.0,
                     fallback_apk_path=fallback_debug_apk,
                 ):
                     result["screenshot_path"] = str(screenshot_path)

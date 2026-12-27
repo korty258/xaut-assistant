@@ -59,22 +59,17 @@ class _UiStylePickerDialogState extends State<UiStylePickerDialog> {
 
     if (!widget.isOnboarding && messenger != null) {
       final isClassic = style == AppUiStyle.classicMaterial;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              isClassic
-                  ? '已切换为「经典样式（Material 3 原 UI）」'
-                  : '已切换为「液态玻璃（Liquid Glass）」',
-            ),
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-            margin: !isClassic
-                ? const EdgeInsets.fromLTRB(16, 0, 16, 92)
-                : null,
-          ),
-        );
+      showAdaptiveSnackBar(
+        context,
+        messenger: messenger,
+        avoidBottomTabBar: !isClassic,
+        content: Text(
+          isClassic
+              ? '已切换为「经典样式（Material 3 原 UI）」'
+              : '已切换为「液态玻璃（Liquid Glass）」',
+        ),
+        duration: const Duration(seconds: 2),
+      );
     }
   }
 
@@ -98,7 +93,7 @@ class _UiStylePickerDialogState extends State<UiStylePickerDialog> {
           children: [
             Text(
               widget.isOnboarding
-                  ? '金花助手现已支持全新液态玻璃与经典 Material 3 双界面风格，后续随时可在右上角「更多操作」菜单中切换。'
+                  ? '金花助手现已支持全新液态玻璃与经典 Material 3 双界面风格，后续随时可在右上角「更多操作 → 设置与关于」中切换。'
                   : '切换后立即生效，不会影响本地课表、成绩、考试数据或当前浏览状态。',
               style: TextStyle(
                 fontSize: 12.5,

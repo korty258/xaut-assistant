@@ -146,11 +146,10 @@ class GradesScreen extends StatelessWidget {
                   ),
                   onReset: () {
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(
-                        const SnackBar(content: Text('已重置损坏缓存与主密钥，请重新同步教务数据')),
-                      );
+                    showAdaptiveSnackBar(
+                      context,
+                      content: const Text('已重置损坏缓存与主密钥，请重新同步教务数据'),
+                    );
                   },
                 )
               : provider.grades.isEmpty
@@ -538,8 +537,9 @@ class GradesScreen extends StatelessWidget {
 
   void _showClearGradesDialog(BuildContext context, GradesProvider provider) {
     if (provider.grades.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('当前暂无成绩数据可清空')),
+      showAdaptiveSnackBar(
+        context,
+        content: const Text('当前暂无成绩数据可清空'),
       );
       return;
     }
@@ -564,17 +564,17 @@ class GradesScreen extends StatelessWidget {
                 try {
                   await provider.clearAll();
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('已清空本地成绩数据')),
+                    showAdaptiveSnackBar(
+                      context,
+                      content: const Text('已清空本地成绩数据'),
                     );
                   }
                 } on Object catch (e) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('清空本地成绩失败，已保留原有数据 ($e)'),
-                      backgroundColor: Colors.red,
-                    ),
+                  showAdaptiveSnackBar(
+                    context,
+                    content: Text('清空本地成绩失败，已保留原有数据 ($e)'),
+                    backgroundColor: Colors.red,
                   );
                 }
               }

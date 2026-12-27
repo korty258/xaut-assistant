@@ -69,6 +69,7 @@ class ExamsScreen extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final provider = context.watch<ExamsProvider>();
     final exams = provider.exams;
+    final upcomingCount = provider.upcomingCount;
     final now = provider.now;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final toolbarHeight = textScale > 1.2 ? 58.0 : 52.0;
@@ -106,7 +107,7 @@ class ExamsScreen extends StatelessWidget {
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
-                if (exams.isNotEmpty && provider.upcomingCount > 0) ...[
+                if (exams.isNotEmpty && upcomingCount > 0) ...[
                   const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -117,7 +118,7 @@ class ExamsScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      '待考 ${provider.upcomingCount}',
+                      '待考 $upcomingCount',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,
@@ -186,11 +187,10 @@ class ExamsScreen extends StatelessWidget {
                   ),
                   onReset: () {
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(
-                        const SnackBar(content: Text('已重置损坏缓存与主密钥，请重新同步教务数据')),
-                      );
+                    showAdaptiveSnackBar(
+                      context,
+                      content: const Text('已重置损坏缓存与主密钥，请重新同步教务数据'),
+                    );
                   },
                 )
               : exams.isEmpty
@@ -502,9 +502,10 @@ class ExamsScreen extends StatelessWidget {
   }
 
   void _showClearExamsDialog(BuildContext context, ExamsProvider provider) {
-    if (provider.exams.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('当前暂无考试数据可清空')),
+    if (!provider.hasExams) {
+      showAdaptiveSnackBar(
+        context,
+        content: const Text('当前暂无考试数据可清空'),
       );
       return;
     }
@@ -529,17 +530,17 @@ class ExamsScreen extends StatelessWidget {
                 try {
                   await provider.clearAll();
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('已清空本地考试数据')),
+                    showAdaptiveSnackBar(
+                      context,
+                      content: const Text('已清空本地考试数据'),
                     );
                   }
                 } on Object catch (e) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('清空本地考试失败，已保留原有数据 ($e)'),
-                      backgroundColor: Colors.red,
-                    ),
+                  showAdaptiveSnackBar(
+                    context,
+                    content: Text('清空本地考试失败，已保留原有数据 ($e)'),
+                    backgroundColor: Colors.red,
                   );
                 }
               }

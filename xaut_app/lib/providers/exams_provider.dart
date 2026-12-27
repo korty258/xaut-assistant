@@ -18,6 +18,11 @@ class ExamsProvider extends ChangeNotifier {
       _crypto ?? _effectiveStorage.cryptoService;
 
   List<ExamItem> _exams = [];
+  int _dataVersion = 0;
+  int? _cachedTimeBucket;
+  int? _cachedDataVersion;
+  List<ExamItem>? _cachedSortedExams;
+  int? _cachedUpcomingCount;
   bool _isLoading = true;
   bool _hasDecryptionError = false;
   bool _hasDataFormatError = false;
@@ -25,6 +30,7 @@ class ExamsProvider extends ChangeNotifier {
   DateTime? _lastSyncTime;
 
   DateTime get now => _nowProvider();
+  bool get hasExams => _exams.isNotEmpty;
   bool get isLoading => _isLoading;
   bool get hasDecryptionError => _hasDecryptionError;
   bool get hasDataFormatError => _hasDataFormatError;
@@ -34,13 +40,46 @@ class ExamsProvider extends ChangeNotifier {
       _effectiveCrypto.instancePendingMigrationKeys.contains(_keyExams);
   DateTime? get lastSyncTime => _lastSyncTime;
 
+  void _invalidateCache() {
+    _dataVersion++;
+    _cachedTimeBucket = null;
+    _cachedDataVersion = null;
+    _cachedSortedExams = null;
+    _cachedUpcomingCount = null;
+  }
+
+  void _ensureCacheFresh() {
+    final current = _nowProvider();
+    final bucket = current.millisecondsSinceEpoch ~/ 1000;
+    if (_cachedTimeBucket == bucket &&
+        _cachedDataVersion == _dataVersion &&
+        _cachedSortedExams != null &&
+        _cachedUpcomingCount != null) {
+      return;
+    }
+    final sorted = sortExams(_exams, current);
+    var upcoming = 0;
+    for (final exam in _exams) {
+      if (exam.evaluateStatus(current).isActiveOrUpcoming) {
+        upcoming++;
+      }
+    }
+    _cachedTimeBucket = bucket;
+    _cachedDataVersion = _dataVersion;
+    _cachedSortedExams = List<ExamItem>.unmodifiable(sorted);
+    _cachedUpcomingCount = upcoming;
+  }
+
   /// 智能排序后的考试列表：即将开考（按时间升序） -> 时间待定 -> 已结束（沉底弱化）
-  List<ExamItem> get exams => sortExams(_exams, now);
+  List<ExamItem> get exams {
+    _ensureCacheFresh();
+    return _cachedSortedExams!;
+  }
 
   /// 待考（含今天/考试中）科目数量
   int get upcomingCount {
-    final current = now;
-    return _exams.where((e) => e.evaluateStatus(current).isActiveOrUpcoming).length;
+    _ensureCacheFresh();
+    return _cachedUpcomingCount!;
   }
 
   ExamsProvider({
@@ -137,11 +176,13 @@ class ExamsProvider extends ChangeNotifier {
       _exams = [];
     }
 
+    _invalidateCache();
     _isLoading = false;
     notifyListeners();
   }
 
   void refreshCountdown() {
+    _invalidateCache();
     if (_exams.isNotEmpty) {
       notifyListeners();
     }
@@ -163,6 +204,7 @@ class ExamsProvider extends ChangeNotifier {
     }
 
     _exams = candidateExams;
+    _invalidateCache();
     _hasDecryptionError = false;
     _hasDataFormatError = false;
     _hasMigrationFailure = false;
@@ -205,6 +247,7 @@ class ExamsProvider extends ChangeNotifier {
   /// 仅重置内存态（供损坏重置全盘删除确认后复用）
   void resetInMemoryAfterCorruptReset() {
     _exams = [];
+    _invalidateCache();
     _hasDecryptionError = false;
     _hasDataFormatError = false;
     _hasMigrationFailure = _effectiveCrypto.instanceHasPendingMigrationFailure;

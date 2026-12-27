@@ -20,6 +20,7 @@ import 'package:xaut_app/screens/home_screen.dart';
 import 'package:xaut_app/screens/legal_gate_screen.dart';
 import 'package:xaut_app/screens/schedule_screen.dart';
 import 'package:xaut_app/services/app_crypto_service.dart';
+import 'package:xaut_app/widgets/diagnostics_dialog.dart';
 import 'package:xaut_app/widgets/glass/liquid_glass_chrome.dart';
 import 'package:xaut_app/widgets/ui_style_picker_dialog.dart';
 
@@ -847,6 +848,128 @@ void main() {
         } finally {
           debugDefaultTargetPlatformOverride = null;
         }
+      },
+    );
+
+    testWidgets(
+      'showAdaptiveSnackBar adds 92px floating margin only when LiquidGlassChromeScope has bottom tab bar',
+      (tester) async {
+        // 1. 液态玻璃主页作用域（hasBottomTabBar: true）下直接调用与经由 DiagnosticsDialog.show 打开
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LiquidGlassChromeScope(
+              hasHostBackdrop: true,
+              hasBottomTabBar: true,
+              child: Scaffold(
+                body: Builder(
+                  builder: (ctx) => Column(
+                    children: [
+                      TextButton(
+                        onPressed: () => showAdaptiveSnackBar(
+                          ctx,
+                          content: const Text('glass-direct'),
+                        ),
+                        child: const Text('trigger-direct'),
+                      ),
+                      TextButton(
+                        onPressed: () => DiagnosticsDialog.show(ctx),
+                        child: const Text('trigger-diag'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _settleBounded(tester);
+
+        await tester.tap(find.text('trigger-direct'));
+        await _settleBounded(tester);
+        var snack = tester.widget<SnackBar>(find.byType(SnackBar));
+        expect(snack.behavior, SnackBarBehavior.floating);
+        expect((snack.margin as EdgeInsets?)?.bottom, 92);
+
+        await tester.tap(find.text('trigger-diag'));
+        for (int i = 0; i < 15; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 40));
+          if (find.text('复制到剪贴板').evaluate().isNotEmpty) break;
+        }
+        await _settleBounded(tester);
+        await tester.tap(find.text('复制到剪贴板'));
+        await _settleBounded(tester);
+        snack = tester.widget<SnackBar>(find.byType(SnackBar));
+        expect(snack.behavior, SnackBarBehavior.floating);
+        expect((snack.margin as EdgeInsets?)?.bottom, 92);
+
+        // 2. 无底部悬浮栏作用域（经典模式 / LegalGateScreen）不加 92px 留白
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LiquidGlassChromeScope(
+              hasHostBackdrop: false,
+              hasBottomTabBar: false,
+              child: Scaffold(
+                body: Builder(
+                  builder: (ctx) => Column(
+                    children: [
+                      TextButton(
+                        onPressed: () => showAdaptiveSnackBar(
+                          ctx,
+                          content: const Text('classic-direct'),
+                        ),
+                        child: const Text('trigger-classic'),
+                      ),
+                      TextButton(
+                        onPressed: () => DiagnosticsDialog.show(ctx),
+                        child: const Text('trigger-legal-diag'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _settleBounded(tester);
+
+        await tester.tap(find.text('trigger-classic'));
+        await _settleBounded(tester);
+        snack = tester.widget<SnackBar>(find.byType(SnackBar));
+        expect(snack.behavior, isNull);
+        expect(snack.margin, isNull);
+
+        await tester.tap(find.text('trigger-legal-diag'));
+        for (int i = 0; i < 15; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          );
+          await tester.pump(const Duration(milliseconds: 40));
+          if (find.text('复制到剪贴板').evaluate().isNotEmpty) break;
+        }
+        await _settleBounded(tester);
+        await tester.tap(find.text('复制到剪贴板'));
+        await _settleBounded(tester);
+        snack = tester.widget<SnackBar>(find.byType(SnackBar));
+        expect(snack.behavior, isNull);
+        expect(snack.margin, isNull);
+
+        // 3. 核验首次引导文案已同步至「更多操作 → 设置与关于」
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: UiStylePickerDialog(
+                isOnboarding: true,
+                initialStyle: AppUiStyle.liquidGlass,
+              ),
+            ),
+          ),
+        );
+        await _settleBounded(tester);
+        expect(find.textContaining('右上角「更多操作 → 设置与关于」中切换'), findsOneWidget);
+        _expectNoException(tester);
       },
     );
   });

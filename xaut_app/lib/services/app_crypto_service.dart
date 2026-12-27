@@ -30,6 +30,8 @@ class CryptoKeyException extends CryptoException {
 ///
 /// 同时支持实例注入（[AppCryptoService.new]）与默认单例静态门面，兼顾业务调用便捷性与单测隔离性。
 class AppCryptoService {
+  static String _safeLogError(Object e) => kDebugMode ? '$e' : '${e.runtimeType}';
+
   static const String envelopePrefixV1 = 'ENC:v1:';
   static const String envelopePrefix = 'ENC:v2:';
   static const String _envelopeHeaderPrefix = 'ENC:';
@@ -185,7 +187,7 @@ class AppCryptoService {
       }
       debugPrint('AppCryptoService: MissingPluginException in test environment.');
     } on Object catch (e) {
-      debugPrint('AppCryptoService: SecureStorage read exception: $e');
+      debugPrint('AppCryptoService: SecureStorage read exception: ${_safeLogError(e)}');
       throw CryptoKeyException('安全存储读取失败，拒绝覆盖现有主密钥: $e');
     }
 
@@ -239,7 +241,7 @@ class AppCryptoService {
       } on CryptoException {
         rethrow;
       } on Object catch (e) {
-        debugPrint('AppCryptoService: SecureStorage write exception: $e');
+        debugPrint('AppCryptoService: SecureStorage write exception: ${_safeLogError(e)}');
         throw CryptoKeyException('安全存储写入主密钥失败，已阻止加密落盘: $e');
       }
       _cachedMasterKey = Key(bytes);
@@ -366,7 +368,7 @@ class AppCryptoService {
       rethrow;
     } on Object catch (e) {
       _pendingMigrationFailures[key] = e.runtimeType.toString();
-      debugPrint('AppCryptoService: Failed to upgrade $key to ENC:v2: $e');
+      debugPrint('AppCryptoService: Failed to upgrade $key to ENC:v2: ${_safeLogError(e)}');
       return false;
     }
   }
@@ -405,7 +407,7 @@ class AppCryptoService {
       } on CryptoKeyException {
         rethrow;
       } on Object catch (e) {
-        debugPrint('AppCryptoService: Failed to decrypt $key: $e');
+        debugPrint('AppCryptoService: Failed to decrypt $key: ${_safeLogError(e)}');
         throw CryptoException('本地数据解密失败 ($key): $e');
       }
     }
@@ -491,7 +493,7 @@ class AppCryptoService {
       }
       return false;
     } on Object catch (e) {
-      debugPrint('AppCryptoService: destroyMasterKey failed: $e');
+      debugPrint('AppCryptoService: destroyMasterKey failed: ${_safeLogError(e)}');
       return false;
     }
   }

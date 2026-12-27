@@ -13,6 +13,8 @@ import 'app_crypto_service.dart';
 ///
 /// 同时支持实例注入（[LegalService.new]）与默认单例静态门面，兼顾业务调用与单测隔离。
 class LegalService {
+  static String _safeLogError(Object e) => kDebugMode ? '$e' : '${e.runtimeType}';
+
   /// 当前客户端对外统一发布版本号
   static const String appVersion = 'v3.1.0-rc1';
 
@@ -210,7 +212,7 @@ class LegalService {
             await entry.delete(recursive: true);
           } on Object catch (e) {
             allCleaned = false;
-            debugPrint('LegalService: Failed to delete supportDir entry: $e');
+            debugPrint('LegalService: Failed to delete supportDir entry: ${_safeLogError(e)}');
           }
         }
       }
@@ -218,7 +220,7 @@ class LegalService {
       // 单元测试无原生宿主插件环境
     } on Object catch (e) {
       allCleaned = false;
-      debugPrint('LegalService: supportDir cleanup error: $e');
+      debugPrint('LegalService: supportDir cleanup error: ${_safeLogError(e)}');
     }
 
     try {
@@ -230,7 +232,7 @@ class LegalService {
             await entry.delete(recursive: true);
           } on Object catch (e) {
             allCleaned = false;
-            debugPrint('LegalService: Failed to delete cacheDir entry: $e');
+            debugPrint('LegalService: Failed to delete cacheDir entry: ${_safeLogError(e)}');
           }
         }
       }
@@ -238,7 +240,7 @@ class LegalService {
       // 单元测试无原生宿主插件环境
     } on Object catch (e) {
       allCleaned = false;
-      debugPrint('LegalService: cacheDir cleanup error: $e');
+      debugPrint('LegalService: cacheDir cleanup error: ${_safeLogError(e)}');
     }
 
     final appData = Platform.environment['APPDATA'];
@@ -253,13 +255,13 @@ class LegalService {
               await entry.delete(recursive: true);
             } on Object catch (e) {
               allCleaned = false;
-              debugPrint('LegalService: Failed to delete realDir entry: $e');
+              debugPrint('LegalService: Failed to delete realDir entry: ${_safeLogError(e)}');
             }
           }
         }
       } on Object catch (e) {
         allCleaned = false;
-        debugPrint('LegalService: Failed to scan realDir: $e');
+        debugPrint('LegalService: Failed to scan realDir: ${_safeLogError(e)}');
       }
 
       try {
@@ -269,7 +271,7 @@ class LegalService {
         }
       } on Object catch (e) {
         allCleaned = false;
-        debugPrint('LegalService: Failed to delete oldDir: $e');
+        debugPrint('LegalService: Failed to delete oldDir: ${_safeLogError(e)}');
       }
     }
 
@@ -283,14 +285,14 @@ class LegalService {
               await entry.delete(recursive: true);
             } on Object catch (e) {
               allCleaned = false;
-              debugPrint('LegalService: Failed to delete WebView2 dir: $e');
+              debugPrint('LegalService: Failed to delete WebView2 dir: ${_safeLogError(e)}');
             }
           }
         }
       }
     } on Object catch (e) {
       allCleaned = false;
-      debugPrint('LegalService: exeDir WebView2 scan error: $e');
+      debugPrint('LegalService: exeDir WebView2 scan error: ${_safeLogError(e)}');
     }
 
     return allCleaned;
@@ -370,7 +372,7 @@ class LegalService {
             webviewCleaned = nativeResult == true;
           }
         } on Object catch (e) {
-          debugPrint('Android native clearWebViewData failed: $e');
+          debugPrint('Android native clearWebViewData failed: ${_safeLogError(e)}');
           webviewCleaned = false;
         }
         if (!webviewCleaned) {
@@ -385,7 +387,7 @@ class LegalService {
               webviewCookiesClearedOnly = true;
             }
           } on Object catch (cookieErr) {
-            debugPrint('Android clearCookies fallback failed: $cookieErr');
+            debugPrint('Android clearCookies fallback failed: ${_safeLogError(cookieErr)}');
             webviewCookiesClearedOnly = false;
           }
         }
@@ -394,7 +396,7 @@ class LegalService {
       try {
         windowsDirsCleaned = await _wipeWindowsDirectories();
       } on Object catch (e) {
-        debugPrint('LegalService: Windows wipe threw error: $e');
+        debugPrint('LegalService: Windows wipe threw error: ${_safeLogError(e)}');
         windowsDirsCleaned = false;
       }
       webviewCleaned = windowsDirsCleaned;
