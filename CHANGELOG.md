@@ -6,6 +6,23 @@
 
 ## [Unreleased]
 
+## [3.1.0-rc1] - 2026-12-27
+
+金花助手 **`v3.1.0-rc1`**（候选发布版 · 界面体验与底层稳定性收口、双端发版前全自动 QA 体系与 CI 纯 `arm64-v8a` 校验门禁），汇总自 `v3.1.0-pre1` 以来的全部 5 批合并改动（PR #45 ~ #49）。
+
+### Fixed（界面体验与底层稳定性收口，PR #45、#48）
+- 修复成绩列表卡片将教务缺失 GPA 哨兵值直接展示为 `-1.0` 的问题，现统一清晰展示为 `绩点: --`（官方明确 `0.0` 绩点正常保留显示）；
+- 修复从「经典样式」切回「液态玻璃」时顶部/底部提示 `SnackBar` 未避让悬浮底栏导致短暂遮挡底部「成绩」标签点击的问题；
+- 修复强智同步注入脚本在非受信任来源触发 `originGuardJs` 拦截时，`postToFlutter` 因 `taskState` / `reqId` 尚未初始化而静默丢包导致 35 秒等待超时的问题，前置最小桥接初始化实现立即报错返回；
+- 为 `WebViewPlatformAdapter.executeScript` / `executeBridgeScript` 补齐未初始化与已销毁守卫，并优化 `WebViewLoginScreen.dispose()` 销毁顺序；
+- 统一撤回授权后 `ScheduleProvider` 的「仅本周」内存默认值与冷启动默认一致（`true`）；
+- 为 `GradesProvider` 增加 `availableSemesters` / `filteredGrades` / `summary` / `overallSummary` 只读计算缓存，减少界面重建时的重复排序与聚合开销。
+
+### Engineering & Automated QA（双端发版前全自动 QA 体系与 CI 红线守护，PR #46 ~ #49）
+- 新增跨端发版前 E2E 集成测试套件（`xaut_app/integration_test/pre_release_e2e_test.dart`，覆盖法律门禁与风格引导、无课周末 5/6/7 列收起、设置抽屉与双风格往返切换、120 条成绩 + 60 条考试高速滚动压测、日历导出/诊断/撤回闭环）与参数化 Android AVD / Windows 纯净虚拟机自动化编排脚本（`scripts/qa/`）；
+- 调整 `xaut_app/android/app/build.gradle.kts` 仅在 Release 构建中剔除非 `arm64-v8a` ABI（支持 `x86_64` Debug AVD 自动化调试），并在 `.github/workflows/ci_cd.yml` 增加 Release APK 纯 `arm64-v8a` 原生库机械校验门禁，永久保障正式分发包纯 `arm64-v8a` 精简形态；
+- 全量门禁在 `Flutter 3.50.1` / `Dart 3.14.0` 与 `Node 24` 下通过，并在实机 Android AVD 与纯净 Win11 虚拟机完成全链路双端自动验收：Node 24 解析器回归测试 **50 项**、Flutter 全量单元/组件测试 **230 项** 全绿通过，代码行覆盖率 **`88.05%`**（5550/6303），Python QA 脚本单测 **18 项** 全通，`dart analyze --fatal-infos` 零告警。
+
 ## [3.1.0-pre1] - 2026-12-25
 
 金花助手 **`v3.1.0-pre1`**（开发预览版 · 课表动态隐藏无课周末、设置抽屉分层瘦身、移动端触觉反馈、长列表帧率优化、质量稳定性加固与依赖升级），汇总自 `v3.0.0` 以来的全部 3 批合并改动（PR #43、PR #42、PR #41）。
@@ -957,7 +974,8 @@
 - 实现分学期 / 累计动态加权平均分与 GPA 演算（兼容五级制与二级制成绩）及考试倒计时智能排序。
 - 内置离线《用户服务协议》《隐私政策》《免责声明》与首次启动强制阅读知情同意门禁（`LegalGateScreen`）。
 
-[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.1.0-pre1...HEAD
+[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.1.0-rc1...HEAD
+[3.1.0-rc1]: https://github.com/korty258/xaut-assistant/compare/v3.1.0-pre1...v3.1.0-rc1
 [3.1.0-pre1]: https://github.com/korty258/xaut-assistant/compare/v3.0.0...v3.1.0-pre1
 [3.0.0]: https://github.com/korty258/xaut-assistant/compare/v2.4.2...v3.0.0
 [3.0.0-rc2]: https://github.com/korty258/xaut-assistant/compare/v3.0.0-rc1...v3.0.0-rc2
