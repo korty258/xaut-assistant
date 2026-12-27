@@ -67,6 +67,9 @@ jobs:
       - name: Run Python QA Script Unit Tests
         run: python3 -m unittest discover -s scripts/qa -p 'test_*.py' -v
 
+      - name: Run Python Promo Script Unit Tests
+        run: python3 -m unittest discover -s scripts/promo -p 'test_*.py' -v
+
       - name: Setup Java 21
         uses: actions/setup-java@v6
         with:
