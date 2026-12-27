@@ -115,6 +115,90 @@ function Escape-PsSingleQuote {
     return $Value.Replace("'", "''")
 }
 
+function Save-CroppedWindowScreenshot {
+    param(
+        [Parameter(Mandatory = $true)][string]$SourcePath,
+        [Parameter(Mandatory = $true)][string]$DestinationPath,
+        $WindowLeft,
+        $WindowTop,
+        $WindowWidth,
+        $WindowHeight
+    )
+    Add-Type -AssemblyName System.Drawing
+    $cropResult = $null
+    $srcBmp = [System.Drawing.Bitmap]::FromFile($SourcePath)
+    try {
+        $imgW = [int]$srcBmp.Width
+        $imgH = [int]$srcBmp.Height
+
+        $hasValidNums = (
+            $null -ne $WindowLeft -and
+            $null -ne $WindowTop -and
+            $null -ne $WindowWidth -and
+            $null -ne $WindowHeight
+        )
+        if ($hasValidNums) {
+            $rawLeft = [int]$WindowLeft
+            $rawTop = [int]$WindowTop
+            $rawWidth = [int]$WindowWidth
+            $rawHeight = [int]$WindowHeight
+
+            if ($rawWidth -gt 0 -and $rawHeight -gt 0) {
+                $rawRight = $rawLeft + $rawWidth
+                $rawBottom = $rawTop + $rawHeight
+
+                $left = [Math]::Max(0, [Math]::Min($rawLeft, $imgW))
+                $top = [Math]::Max(0, [Math]::Min($rawTop, $imgH))
+                $right = [Math]::Max(0, [Math]::Min($rawRight, $imgW))
+                $bottom = [Math]::Max(0, [Math]::Min($rawBottom, $imgH))
+
+                $cropW = $right - $left
+                $cropH = $bottom - $top
+
+                if ($cropW -ge 300 -and $cropH -ge 200) {
+                    $cropRect = New-Object System.Drawing.Rectangle($left, $top, $cropW, $cropH)
+                    $dstBmp = New-Object System.Drawing.Bitmap($cropW, $cropH, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+                    try {
+                        $gfx = [System.Drawing.Graphics]::FromImage($dstBmp)
+                        try {
+                            $dstRect = New-Object System.Drawing.Rectangle(0, 0, $cropW, $cropH)
+                            $gfx.DrawImage($srcBmp, $dstRect, $cropRect, [System.Drawing.GraphicsUnit]::Pixel)
+                        } finally {
+                            $gfx.Dispose()
+                        }
+                        $dstBmp.Save($DestinationPath, [System.Drawing.Imaging.ImageFormat]::Png)
+                    } finally {
+                        $dstBmp.Dispose()
+                    }
+                    $cropResult = [pscustomobject]@{
+                        Cropped = $true
+                        Left    = $left
+                        Top     = $top
+                        Width   = $cropW
+                        Height  = $cropH
+                    }
+                }
+            }
+        }
+        if ($null -eq $cropResult) {
+            $cropResult = [pscustomobject]@{
+                Cropped = $false
+                Left    = 0
+                Top     = 0
+                Width   = $imgW
+                Height  = $imgH
+            }
+        }
+    } finally {
+        $srcBmp.Dispose()
+    }
+
+    if (-not $cropResult.Cropped) {
+        Copy-Item -LiteralPath $SourcePath -Destination $DestinationPath -Force
+    }
+    return $cropResult
+}
+
 function Resolve-WindowsZipPath {
     param(
         [string]$ExplicitZip,
@@ -235,6 +319,7 @@ $autoLogonIfLocked = [bool]$vmCfg.auto_logon_if_locked
 
 foreach ($pair in @(
     @{ Name = "vmrun_path"; Val = $vmrunPath },
+    @{ Name = "vmcli_path"; Val = $vmcliPath },
     @{ Name = "vmx_path"; Val = $vmxPath },
     @{ Name = "snapshot_name"; Val = $effectiveSnapshot },
     @{ Name = "guest_user"; Val = $guestUser },
@@ -249,6 +334,9 @@ foreach ($pair in @(
 
 if (-not (Test-Path -LiteralPath $vmrunPath)) {
     throw "vmrun.exe not found: $vmrunPath"
+}
+if (-not (Test-Path -LiteralPath $vmcliPath)) {
+    throw "vmcli.exe not found: $vmcliPath"
 }
 if (-not (Test-Path -LiteralPath $vmxPath)) {
     throw "VMX file not found: $vmxPath"
@@ -265,6 +353,7 @@ if (-not (Test-Path -LiteralPath $tempHelperDir)) {
 }
 
 $screenshotHostPath = Join-Path $absOutDir "windows_01_schedule_desktop.png"
+$fullScreenHostPath = Join-Path $tempHelperDir "windows_fullscreen_mks.png"
 $resultHostPath = Join-Path $absOutDir "windows_promo_result.json"
 
 $resolvedZip = Resolve-WindowsZipPath -ExplicitZip $ZipPath -Tag $ReleaseTag -PrNum $PrNumber -DownloadDir $downloadDir
@@ -361,14 +450,17 @@ Restart-Computer -Force
     $guestZipSource = "$sharedRunGuestDir\jinhua_assistant-windows-x64.zip"
     $guestShotPath = "$sharedRunGuestDir\windows_01_schedule_desktop.png"
     $guestResultPath = "C:\vm-setup\windows_promo_result.json"
+    $guestDoneSignalPath = "C:\vm-setup\promo_done.txt"
     $guestLauncherHost = Join-Path $tempHelperDir "run_guest_promo.ps1"
     $guestLauncherContent = @"
 & 'C:\vm-setup\guest_windows_promo.ps1' ``
   -ZipSourcePath '$(Escape-PsSingleQuote $guestZipSource)' ``
   -ScreenshotOutPath '$(Escape-PsSingleQuote $guestShotPath)' ``
   -ReportOutPath '$guestResultPath' ``
+  -DoneSignalPath '$guestDoneSignalPath' ``
   -WorkDir 'C:\vm-test\jinhua_promo' ``
-  -PostReadyWaitSeconds 4
+  -PostReadyWaitSeconds 6 ``
+  -HoldTimeoutSeconds 30
 "@
     Write-Utf8NoBom -Path $guestLauncherHost -Text $guestLauncherContent
     $null = Invoke-VmRun -VmRunExe $vmrunPath -VmArgs @("-gu", $guestUser, "-gp", $guestPass, "copyFileFromHostToGuest", $vmxPath, $guestLauncherHost, "C:\vm-setup\run_guest_promo.ps1")
@@ -425,15 +517,44 @@ Restart-Computer -Force
         throw "Timed out waiting for guest windows_promo_result.json (${GuestTimeoutSeconds}s)."
     }
 
-    $sharedShotHost = Join-Path $sharedRunHostDir "windows_01_schedule_desktop.png"
-    if (Test-Path -LiteralPath $sharedShotHost) {
-        Copy-Item -LiteralPath $sharedShotHost -Destination $screenshotHostPath -Force
-    } elseif ($vmcliPath -and (Test-Path -LiteralPath $vmcliPath)) {
-        Write-Host "Shared cropped screenshot missing; falling back to vmcli MKS captureScreenshot..."
-        & $vmcliPath $vmxPath MKS captureScreenshot $screenshotHostPath 2>&1 | Out-Null
+    $guestResult = Get-Content -LiteralPath $resultHostPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    try {
+        # Capture real GPU framebuffer from host while VM is running and app is foregrounded.
+        Write-Host "Capturing full-screen guest display via vmcli MKS captureScreenshot..."
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $mksOutput = & $vmcliPath $vmxPath MKS captureScreenshot $fullScreenHostPath 2>&1
+            $mksCode = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+        if ($mksCode -ne 0 -or -not (Test-Path -LiteralPath $fullScreenHostPath)) {
+            $mksText = ($mksOutput | Out-String).Trim()
+            throw "vmcli MKS captureScreenshot failed (exit=$mksCode): $mksText"
+        }
+
+        $cropInfo = Save-CroppedWindowScreenshot `
+            -SourcePath $fullScreenHostPath `
+            -DestinationPath $screenshotHostPath `
+            -WindowLeft $guestResult.window_left `
+            -WindowTop $guestResult.window_top `
+            -WindowWidth $guestResult.window_width `
+            -WindowHeight $guestResult.window_height
+
+        if ($cropInfo.Cropped) {
+            Write-Host "Cropped Windows promo screenshot: ($($cropInfo.Left), $($cropInfo.Top), $($cropInfo.Width)x$($cropInfo.Height)) -> $screenshotHostPath"
+        } else {
+            Write-Host "Window bounds invalid; copied full-screen MKS screenshot ($($cropInfo.Width)x$($cropInfo.Height)) -> $screenshotHostPath"
+        }
+    } finally {
+        # Signal guest that capture/crop is done so it can close jinhua_assistant.exe cleanly.
+        $doneSignalHost = Join-Path $tempHelperDir "promo_done.txt"
+        Write-Utf8NoBom -Path $doneSignalHost -Text "DONE"
+        $null = Invoke-VmRun -VmRunExe $vmrunPath -VmArgs @("-gu", $guestUser, "-gp", $guestPass, "copyFileFromHostToGuest", $vmxPath, $doneSignalHost, $guestDoneSignalPath) -AllowFailure
+        Start-Sleep -Seconds 2
     }
 
-    $guestResult = Get-Content -LiteralPath $resultHostPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($guestResult.status -eq "PASS" -and (Test-Path -LiteralPath $screenshotHostPath)) {
         Write-Host "Captured Windows promo screenshot: $screenshotHostPath"
         $finalExitCode = 0
