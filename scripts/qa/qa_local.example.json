@@ -4,6 +4,7 @@
     "device_serial": "",
     "adb_path": "",
     "emulator_path": "",
+    "flutter_path": "",
     "emulator_args": [
       "-no-boot-anim",
       "-no-audio",

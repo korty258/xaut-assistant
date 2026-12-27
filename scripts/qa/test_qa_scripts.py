@@ -3,19 +3,26 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 QA_DIR = Path(__file__).resolve().parent
 if str(QA_DIR) not in sys.path:
     sys.path.insert(0, str(QA_DIR))
 
+import run_android_qa  # noqa: E402
 from run_android_qa import (  # noqa: E402
     check_arm64_abi_support,
     filter_logcat_errors,
     parse_am_start_total_time_ms,
     parse_gfxinfo,
+    resolve_flutter_path,
+    run_e2e_with_timeout,
 )
 from run_pre_release_qa import (  # noqa: E402
     compute_overall_verdict,
@@ -201,6 +208,105 @@ class TestVerdictAndReport(unittest.TestCase):
         self.assertEqual(compute_overall_verdict("SKIPPED", "PASS"), "PASS")
         self.assertEqual(compute_overall_verdict("SKIPPED", "FAIL"), "FAIL")
         self.assertEqual(compute_overall_verdict("SKIPPED", "SKIPPED"), "WARN")
+
+
+class TestFlutterPathAndTimeoutLogs(unittest.TestCase):
+    def test_resolve_flutter_path_prefers_explicit_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_flutter = Path(tmp) / "flutter.bat"
+            fake_flutter.write_text("@echo off\n", encoding="utf-8")
+            self.assertEqual(resolve_flutter_path(str(fake_flutter)), str(fake_flutter))
+
+    def test_resolve_flutter_path_ignores_missing_or_placeholder(self) -> None:
+        with mock.patch("run_android_qa.shutil.which", return_value="/usr/bin/flutter"):
+            self.assertEqual(resolve_flutter_path("<FLUTTER_PATH>"), "/usr/bin/flutter")
+            self.assertEqual(resolve_flutter_path("/nonexistent/flutter"), "/usr/bin/flutter")
+
+    def test_timeout_flushes_partial_logs_and_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            android_dir = Path(tmp)
+            timeout_exc = subprocess.TimeoutExpired(
+                cmd=["flutter", "test"],
+                timeout=900,
+                output=b"partial stdout bytes\n",
+                stderr="partial stderr text\n",
+            )
+            with mock.patch("run_android_qa._run_cmd", side_effect=timeout_exc):
+                passed, rc, timed_out, err = run_e2e_with_timeout(
+                    ["flutter", "test"],
+                    cwd=android_dir,
+                    android_dir=android_dir,
+                    timeout_s=900,
+                )
+            self.assertFalse(passed)
+            self.assertIsNone(rc)
+            self.assertTrue(timed_out)
+            self.assertIn("900s", err)
+            self.assertEqual((android_dir / "e2e_stdout.log").read_text(encoding="utf-8"), "partial stdout bytes\n")
+            self.assertEqual((android_dir / "e2e_stderr.log").read_text(encoding="utf-8"), "partial stderr text\n")
+
+    def test_run_android_qa_still_collects_logcat_after_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = Path(tmp)
+            (repo_root / "xaut_app").mkdir(parents=True)
+            cfg_path = repo_root / "qa_local.json"
+            fake_flutter = repo_root / "flutter"
+            fake_flutter.write_text("#!/bin/sh\n", encoding="utf-8")
+            cfg_path.write_text(
+                json.dumps(
+                    {
+                        "android": {
+                            "device_serial": "emulator-5554",
+                            "adb_path": str(fake_flutter),
+                            "flutter_path": str(fake_flutter),
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            report_dir = repo_root / "report"
+
+            def fake_run_cmd(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                joined = " ".join(args)
+                if "integration_test/pre_release_e2e_test.dart" in joined:
+                    raise subprocess.TimeoutExpired(cmd=args, timeout=900, output="stuck waiting", stderr=None)
+                if "logcat" in joined and "-d" in joined:
+                    return subprocess.CompletedProcess(
+                        args=args,
+                        returncode=0,
+                        stdout="E AndroidRuntime: FATAL EXCEPTION: main\nCould not load libflutter.so\n",
+                        stderr="",
+                    )
+                if "getprop" in joined:
+                    return subprocess.CompletedProcess(args=args, returncode=0, stdout="x86_64,arm64-v8a\n", stderr="")
+                return subprocess.CompletedProcess(args=args, returncode=0, stdout="", stderr="")
+
+            with (
+                mock.patch("run_android_qa._list_online_devices", return_value=["emulator-5554"]),
+                mock.patch("run_android_qa._run_cmd", side_effect=fake_run_cmd),
+                mock.patch(
+                    "run_android_qa.subprocess.run",
+                    return_value=subprocess.CompletedProcess(args=[], returncode=1, stdout=b"", stderr=b""),
+                ),
+            ):
+                res = run_android_qa.run_android_qa(
+                    repo_root=repo_root,
+                    config_path=cfg_path,
+                    report_dir=report_dir,
+                )
+
+            self.assertEqual(res["status"], "FAIL")
+            self.assertTrue(res["e2e_timed_out"])
+            self.assertEqual(res["logcat_error_count"], 1)
+            self.assertIn("FATAL EXCEPTION", res["logcat_errors"][0])
+            self.assertEqual(
+                (report_dir / "android" / "e2e_stdout.log").read_text(encoding="utf-8"),
+                "stuck waiting",
+            )
+            self.assertEqual(
+                (report_dir / "android" / "e2e_stderr.log").read_text(encoding="utf-8"),
+                "",
+            )
 
 
 if __name__ == "__main__":
