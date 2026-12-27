@@ -84,8 +84,19 @@ class TestHtmlTemplatesAndCompliance(unittest.TestCase):
             self.assertIn("korty258/xaut-assistant", html_map["campus_share_poster.png"])
             self.assertIn("GPL-3.0", html_map["campus_share_poster.png"])
             self.assertIn("无课周末自动收起", html_map["readme_feature_01_schedule.png"])
-            self.assertNotIn("desktop-bar", html_map["readme_hero_banner.png"])
-            self.assertIn("height: 100%;", html_map["readme_hero_banner.png"])
+            hero_doc = html_map["readme_hero_banner.png"]
+            self.assertNotIn("desktop-bar", hero_doc)
+            self.assertIn("height: 100%;", hero_doc)
+            self.assertIn("display: grid;", hero_doc)
+            self.assertIn("grid-template-columns: repeat(2, max-content);", hero_doc)
+            self.assertIn("gap: 10px 12px;", hero_doc)
+            for label in (
+                "无课周末自动收起",
+                "AES-256 端侧加密",
+                "动态 GPA 演算",
+                "GPL-3.0 开源免费",
+            ):
+                self.assertIn(f'<span class="tag">{label}</span>', hero_doc)
 
     def test_missing_raw_assets_graceful_vs_strict(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -303,6 +314,40 @@ class TestPromoPipeline(unittest.TestCase):
         self.assertIn("local.zip", cmd)
         self.assertIn("-ReleaseTag", cmd)
         self.assertIn("v3.1.0", cmd)
+
+
+class TestGuestWindowsPromoScript(unittest.TestCase):
+    def test_focus_and_pixel_ready_polling_contract(self) -> None:
+        script_path = PROMO_DIR / "guest_windows_promo.ps1"
+        content = script_path.read_text(encoding="utf-8")
+
+        self.assertIn("CountInteriorColoredPixels(Rectangle rect)", content)
+        self.assertIn("bmp.Width * 0.10", content)
+        self.assertIn("bmp.Width * 0.90", content)
+        self.assertIn("bmp.Height * 0.18", content)
+        self.assertIn("bmp.Height * 0.82", content)
+        self.assertIn("y += 3", content)
+        self.assertIn("x += 3", content)
+        self.assertIn("Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b))", content)
+        self.assertIn("spread >= 20", content)
+
+        # Ensure immediate foreground focus occurs before ENC:v2 polling.
+        focus_call = "[PromoWinCapture]::FocusWindow($hwnd)"
+        focus_idx = content.index(focus_call)
+        init_idx = content.index("Initialize-WindowCaptureType", content.index("if (-not $windowFound)"))
+        enc_idx = content.index('Contains("ENC:v2:")')
+        self.assertLess(init_idx, enc_idx)
+        self.assertLess(focus_idx, enc_idx)
+
+        # Ensure pixel polling loop and diagnostic JSON fields are present.
+        self.assertIn("[int]$RenderReadyTimeoutSeconds = 25", content)
+        self.assertIn("[int]$MinColoredPixels = 250", content)
+        self.assertIn("CountInteriorColoredPixels($bounds)", content)
+        self.assertIn("Start-Sleep -Milliseconds 1000", content)
+        self.assertIn("Start-Sleep -Milliseconds 1500", content)
+        self.assertIn("colored_pixels", content)
+        self.assertIn("render_wait_ms", content)
+        self.assertIn("warning", content)
 
 
 if __name__ == "__main__":
