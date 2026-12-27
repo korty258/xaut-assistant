@@ -425,6 +425,11 @@ def _build_hero_banner_html(uris: dict[str, str], logo_uri: str) -> str:
       line-height: 1.65;
       color: #475569;
     }
+    .hero-left .tag-row {
+      display: grid;
+      grid-template-columns: repeat(2, max-content);
+      gap: 10px 12px;
+    }
     .hero-right {
       position: relative;
       flex: 1;
@@ -475,9 +480,9 @@ def _build_hero_banner_html(uris: dict[str, str], logo_uri: str) -> str:
         </div>
         <div class="tag-row">
           <span class="tag">无课周末自动收起</span>
-          <span class="tag">6大节/13小节</span>
-          <span class="tag">动态 GPA</span>
-          <span class="tag">GPL-3.0 开源</span>
+          <span class="tag">AES-256 端侧加密</span>
+          <span class="tag">动态 GPA 演算</span>
+          <span class="tag">GPL-3.0 开源免费</span>
         </div>
       </div>
       <div class="hero-right">

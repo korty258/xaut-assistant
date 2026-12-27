@@ -14,7 +14,11 @@ param(
 
     [int]$PostReadyWaitSeconds = 3,
 
-    [int]$CryptoUpgradeTimeoutSeconds = 20
+    [int]$CryptoUpgradeTimeoutSeconds = 20,
+
+    [int]$RenderReadyTimeoutSeconds = 25,
+
+    [int]$MinColoredPixels = 250
 )
 
 $ErrorActionPreference = "Stop"
@@ -268,6 +272,49 @@ public static class PromoWinCapture {
             bmp.Save(outPath, ImageFormat.Png);
         }
     }
+
+    public static int CountInteriorColoredPixels(Rectangle rect) {
+        if (rect.Width <= 0 || rect.Height <= 0) return 0;
+        using (Bitmap bmp = new Bitmap(rect.Width, rect.Height, PixelFormat.Format32bppArgb)) {
+            using (Graphics g = Graphics.FromImage(bmp)) {
+                g.CopyFromScreen(rect.Location, Point.Empty, rect.Size, CopyPixelOperation.SourceCopy);
+            }
+            int xStart = (int)(bmp.Width * 0.10);
+            int xEnd = (int)(bmp.Width * 0.90);
+            int yStart = (int)(bmp.Height * 0.18);
+            int yEnd = (int)(bmp.Height * 0.82);
+            if (xEnd <= xStart || yEnd <= yStart) return 0;
+
+            BitmapData data = bmp.LockBits(
+                new Rectangle(0, 0, bmp.Width, bmp.Height),
+                ImageLockMode.ReadOnly,
+                PixelFormat.Format32bppArgb
+            );
+            try {
+                int stride = data.Stride;
+                int byteCount = Math.Abs(stride) * bmp.Height;
+                byte[] pixels = new byte[byteCount];
+                Marshal.Copy(data.Scan0, pixels, 0, byteCount);
+                int colored = 0;
+                for (int y = yStart; y < yEnd; y += 3) {
+                    int rowOffset = y * stride;
+                    for (int x = xStart; x < xEnd; x += 3) {
+                        int idx = rowOffset + x * 4;
+                        int b = pixels[idx];
+                        int g = pixels[idx + 1];
+                        int r = pixels[idx + 2];
+                        int spread = Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b));
+                        if (spread >= 20) {
+                            colored++;
+                        }
+                    }
+                }
+                return colored;
+            } finally {
+                bmp.UnlockBits(data);
+            }
+        }
+    }
 }
 '@
     Add-Type -TypeDefinition $csharp -ReferencedAssemblies System.Drawing, System.Windows.Forms
@@ -291,6 +338,9 @@ $result = [ordered]@{
     prefs_injected        = $false
     crypto_upgraded       = $false
     upgrade_wait_ms       = 0
+    colored_pixels        = 0
+    render_wait_ms        = 0
+    warning               = ""
     errors                = @()
 }
 
@@ -364,6 +414,10 @@ try {
         throw "Timed out waiting for main window title within ${ColdStartTimeoutSeconds}s"
     }
 
+    # Immediately bring app window to the foreground to prevent DWM/Flutter frame throttling.
+    Initialize-WindowCaptureType
+    [PromoWinCapture]::FocusWindow($hwnd)
+
     # Poll shared_preferences.json until transparent encryption upgrade completes ("ENC:v2:").
     $upgradeSw = [System.Diagnostics.Stopwatch]::StartNew()
     $cryptoUpgraded = $false
@@ -389,12 +443,40 @@ try {
     $result.crypto_upgraded = [bool]$cryptoUpgraded
     $result.upgrade_wait_ms = [int]$upgradeSw.ElapsedMilliseconds
 
-    # Wait for the 5-column widescreen schedule to finish painting.
-    Start-Sleep -Seconds 3
+    # Poll until the 5-column colored schedule cards are actually rendered on screen.
+    $renderSw = [System.Diagnostics.Stopwatch]::StartNew()
+    $renderTimeoutMs = $RenderReadyTimeoutSeconds * 1000
+    $coloredPixels = 0
+    $renderReady = $false
+    $bounds = [System.Drawing.Rectangle]::Empty
 
-    Initialize-WindowCaptureType
+    while ($renderSw.ElapsedMilliseconds -lt $renderTimeoutMs) {
+        if ($mainProc.HasExited) {
+            throw "jinhua_assistant.exe exited prematurely with code $($mainProc.ExitCode)"
+        }
+        [PromoWinCapture]::FocusWindow($hwnd)
+        $bounds = [PromoWinCapture]::GetWindowBounds($hwnd)
+        if ($bounds -ne [System.Drawing.Rectangle]::Empty -and $bounds.Width -ge 300 -and $bounds.Height -ge 200) {
+            $coloredPixels = [int][PromoWinCapture]::CountInteriorColoredPixels($bounds)
+            if ($coloredPixels -ge $MinColoredPixels) {
+                $renderReady = $true
+                break
+            }
+        }
+        Start-Sleep -Milliseconds 1000
+    }
+    $renderSw.Stop()
+    $result.colored_pixels = [int]$coloredPixels
+    $result.render_wait_ms = [int]$renderSw.ElapsedMilliseconds
+
+    if (-not $renderReady) {
+        $result.warning = "Timed out waiting for colored schedule pixels after ${RenderReadyTimeoutSeconds}s (colored_pixels=$coloredPixels, threshold=$MinColoredPixels); capturing current screen for diagnostics."
+    } else {
+        # Extra stabilization wait before final screenshot.
+        Start-Sleep -Milliseconds 1500
+    }
+
     [PromoWinCapture]::FocusWindow($hwnd)
-    Start-Sleep -Milliseconds 600
 
     $shotDir = Split-Path -Path $ScreenshotOutPath -Parent
     if ($shotDir -and -not (Test-Path -LiteralPath $shotDir)) {
