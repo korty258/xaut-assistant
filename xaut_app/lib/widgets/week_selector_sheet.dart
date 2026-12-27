@@ -283,13 +283,27 @@ class WeekSelectorSheet extends StatelessWidget {
 /// 开学日期与当前教学周双模式手动校准弹窗
 class SemesterCalibrateDialog extends StatefulWidget {
   final ScheduleProvider provider;
+  final bool avoidBottomTabBar;
 
-  const SemesterCalibrateDialog({super.key, required this.provider});
+  const SemesterCalibrateDialog({
+    super.key,
+    required this.provider,
+    this.avoidBottomTabBar = false,
+  });
 
-  static Future<void> show(BuildContext context, ScheduleProvider provider) {
+  static Future<void> show(
+    BuildContext context,
+    ScheduleProvider provider, {
+    bool? avoidBottomTabBar,
+  }) {
+    final effectiveAvoidBottomTabBar =
+        avoidBottomTabBar ?? LiquidGlassChromeScope.hasBottomTabBarOf(context);
     return showDialog(
       context: context,
-      builder: (_) => SemesterCalibrateDialog(provider: provider),
+      builder: (_) => SemesterCalibrateDialog(
+        provider: provider,
+        avoidBottomTabBar: effectiveAvoidBottomTabBar,
+      ),
     );
   }
 
@@ -517,26 +531,27 @@ class _SemesterCalibrateDialogState extends State<SemesterCalibrateDialog> {
             if (!context.mounted) return;
             if (!ok) {
               final incomplete = widget.provider.lastCalibrationRollbackFailed;
-              messenger.hideCurrentSnackBar();
-              messenger.showSnackBar(
-                SnackBar(
-                  content: Text(
-                    incomplete
-                        ? '开学基准日保存失败，且原基准磁盘回滚未完成，请手动重新校准'
-                        : '开学基准日保存失败，已保留原设置',
-                  ),
-                  backgroundColor:
-                      incomplete ? Colors.deepOrange : Colors.redAccent,
+              showAdaptiveSnackBar(
+                context,
+                messenger: messenger,
+                avoidBottomTabBar: widget.avoidBottomTabBar,
+                content: Text(
+                  incomplete
+                      ? '开学基准日保存失败，且原基准磁盘回滚未完成，请手动重新校准'
+                      : '开学基准日保存失败，已保留原设置',
                 ),
+                backgroundColor:
+                    incomplete ? Colors.deepOrange : Colors.redAccent,
               );
               return;
             }
             navigator.pop();
-            messenger.showSnackBar(
-              SnackBar(
-                content: Text(
-                  '已保存开学基准日 (${_fmtYmd(_mondayDate)})，当前对齐至第 ${widget.provider.currentWeek} 周',
-                ),
+            showAdaptiveSnackBar(
+              context,
+              messenger: messenger,
+              avoidBottomTabBar: widget.avoidBottomTabBar,
+              content: Text(
+                '已保存开学基准日 (${_fmtYmd(_mondayDate)})，当前对齐至第 ${widget.provider.currentWeek} 周',
               ),
             );
           },

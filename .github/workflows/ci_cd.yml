@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # 固定 Flutter 版本，保证本地开发环境与 CI 构建结果一致（升级时请同步修改本地 SDK）
 env:
@@ -63,6 +63,9 @@ jobs:
       - name: Run JS Parser Regression Tests
         working-directory: parser_test
         run: node --test
+
+      - name: Run Python QA Script Unit Tests
+        run: python3 -m unittest discover -s scripts/qa -p 'test_*.py' -v
 
       - name: Setup Java 21
         uses: actions/setup-java@v6
@@ -279,6 +282,34 @@ jobs:
         working-directory: xaut_app
         run: flutter build windows --release
 
+      - name: Verify Windows Release Bundle
+        shell: pwsh
+        run: |
+          $releaseDir = "xaut_app/build/windows/x64/runner/Release"
+          $failed = $false
+          if (-not (Test-Path -Path (Join-Path $releaseDir "jinhua_assistant.exe") -PathType Leaf)) {
+            Write-Host "::error::[REDLINE] Missing required executable: jinhua_assistant.exe"
+            $failed = $true
+          }
+          if (Test-Path -Path (Join-Path $releaseDir "xaut_app.exe")) {
+            Write-Host "::error::[REDLINE] Forbidden legacy executable detected: xaut_app.exe"
+            $failed = $true
+          }
+          if (-not (Test-Path -Path (Join-Path $releaseDir "data/flutter_assets") -PathType Container)) {
+            Write-Host "::error::[REDLINE] Missing required directory: data/flutter_assets"
+            $failed = $true
+          }
+          foreach ($dll in @("vcruntime140.dll", "msvcp140.dll")) {
+            if (-not (Test-Path -Path (Join-Path $releaseDir $dll) -PathType Leaf)) {
+              Write-Host "::error::[REDLINE] Missing required runtime DLL: $dll"
+              $failed = $true
+            }
+          }
+          if ($failed) {
+            exit 1
+          }
+          Write-Host "Windows Release Bundle redline checks passed."
+
       - name: Compress Windows Release Bundle
         shell: pwsh
         run: |
@@ -297,6 +328,8 @@ jobs:
     needs: [build_android, build_windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     timeout-minutes: 10
     steps:
       - name: Checkout Code

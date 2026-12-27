@@ -11,6 +11,7 @@ import 'week_selector_sheet.dart';
 
 class CalendarExportDialog extends StatefulWidget {
   final bool preferExams;
+  final bool avoidBottomTabBar;
 
   @visibleForTesting
   final Future<String> Function({
@@ -28,6 +29,7 @@ class CalendarExportDialog extends StatefulWidget {
   const CalendarExportDialog({
     super.key,
     this.preferExams = false,
+    this.avoidBottomTabBar = false,
     this.onSaveIcsFile,
     this.onShareCalendar,
   });
@@ -35,6 +37,7 @@ class CalendarExportDialog extends StatefulWidget {
   static Future<void> show(
     BuildContext context, {
     bool preferExams = false,
+    bool? avoidBottomTabBar,
     @visibleForTesting
     Future<String> Function({
       required String icsContent,
@@ -47,10 +50,13 @@ class CalendarExportDialog extends StatefulWidget {
       String subject,
     })? onShareCalendar,
   }) {
+    final effectiveAvoidBottomTabBar =
+        avoidBottomTabBar ?? LiquidGlassChromeScope.hasBottomTabBarOf(context);
     return showDialog(
       context: context,
       builder: (_) => CalendarExportDialog(
         preferExams: preferExams,
+        avoidBottomTabBar: effectiveAvoidBottomTabBar,
         onSaveIcsFile: onSaveIcsFile,
         onShareCalendar: onShareCalendar,
       ),
@@ -118,8 +124,11 @@ class _CalendarExportDialogState extends State<CalendarExportDialog> {
       }
     } on Object catch (e) {
       if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('调用系统分享失败: $e')),
+        showAdaptiveSnackBar(
+          this.context,
+          messenger: messenger,
+          avoidBottomTabBar: widget.avoidBottomTabBar,
+          content: Text('调用系统分享失败: $e'),
         );
       }
     } finally {
@@ -146,23 +155,27 @@ class _CalendarExportDialogState extends State<CalendarExportDialog> {
             );
       if (mounted) {
         navigator.pop();
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text('已保存至: $savedPath'),
-            duration: const Duration(seconds: 4),
-            action: SnackBarAction(
-              label: '复制路径',
-              onPressed: () {
-                unawaited(Clipboard.setData(ClipboardData(text: savedPath)));
-              },
-            ),
+        showAdaptiveSnackBar(
+          this.context,
+          messenger: messenger,
+          avoidBottomTabBar: widget.avoidBottomTabBar,
+          content: Text('已保存至: $savedPath'),
+          duration: const Duration(seconds: 4),
+          action: SnackBarAction(
+            label: '复制路径',
+            onPressed: () {
+              unawaited(Clipboard.setData(ClipboardData(text: savedPath)));
+            },
           ),
         );
       }
     } on Object catch (e) {
       if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('保存文件失败: $e')),
+        showAdaptiveSnackBar(
+          this.context,
+          messenger: messenger,
+          avoidBottomTabBar: widget.avoidBottomTabBar,
+          content: Text('保存文件失败: $e'),
         );
       }
     } finally {
@@ -179,8 +192,11 @@ class _CalendarExportDialogState extends State<CalendarExportDialog> {
     await Clipboard.setData(ClipboardData(text: ics));
     if (mounted) {
       navigator.pop();
-      messenger.showSnackBar(
-        const SnackBar(content: Text('iCalendar (.ics) 内容已复制到剪贴板')),
+      showAdaptiveSnackBar(
+        this.context,
+        messenger: messenger,
+        avoidBottomTabBar: widget.avoidBottomTabBar,
+        content: const Text('iCalendar (.ics) 内容已复制到剪贴板'),
       );
     }
   }
@@ -340,7 +356,11 @@ class _CalendarExportDialogState extends State<CalendarExportDialog> {
                               TextButton(
                                 onPressed: () {
                                   unawaited(
-                                    SemesterCalibrateDialog.show(context, schedule),
+                                    SemesterCalibrateDialog.show(
+                                      context,
+                                      schedule,
+                                      avoidBottomTabBar: widget.avoidBottomTabBar,
+                                    ),
                                   );
                                 },
                                 style: TextButton.styleFrom(

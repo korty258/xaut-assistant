@@ -39,6 +39,7 @@ class StorageFormatException implements Exception {
 ///
 /// 同时支持实例注入（[StorageService.new]）与默认单例静态门面，兼顾调用简洁与单元测试隔离性。
 class StorageService {
+  static String _safeLogError(Object e) => kDebugMode ? '$e' : '${e.runtimeType}';
   static const String _keyCourses = 'xaut_cached_courses';
   static const String _keyCurrentWeek = 'xaut_current_week';
   static const String _keyOnlyCurrentWeek = 'xaut_only_current_week';
@@ -170,7 +171,7 @@ class StorageService {
     try {
       return await removeKeyInstance(prefs, key);
     } on Object catch (e) {
-      debugPrint('StorageService: removeKey($key) failed: $e');
+      debugPrint('StorageService: removeKey($key) failed: ${_safeLogError(e)}');
       return false;
     }
   }
@@ -330,7 +331,7 @@ class StorageService {
     } on CryptoException {
       rethrow;
     } on Object catch (e) {
-      debugPrint('StorageService: Unexpected error loading encrypted courses: $e');
+      debugPrint('StorageService: Unexpected error loading encrypted courses: ${_safeLogError(e)}');
       throw StorageFormatException('课表', e);
     }
 
@@ -344,7 +345,7 @@ class StorageService {
     } on StorageFormatException {
       rethrow;
     } on Object catch (e) {
-      debugPrint('StorageService: JSON format error parsing cached courses: $e');
+      debugPrint('StorageService: JSON format error parsing cached courses: ${_safeLogError(e)}');
       throw StorageFormatException('课表', e);
     }
   }

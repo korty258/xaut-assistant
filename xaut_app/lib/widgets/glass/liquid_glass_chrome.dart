@@ -34,6 +34,41 @@ class AdaptiveMenuAction extends AdaptiveMenuEntry {
   });
 }
 
+/// 统一液态玻璃底部避让提示条辅助函数。
+///
+/// 当目标宿主存在悬浮 `GlassTabBar`（由 [avoidBottomTabBar] 或
+/// `LiquidGlassChromeScope.hasBottomTabBarOf(context)` 判定）时，
+/// 使用 `SnackBarBehavior.floating` 且 `margin: EdgeInsets.fromLTRB(16, 0, 16, 92)`，
+/// 避免遮挡底部导航栏或拦截底栏点击；否则保持原生常规样式。
+void showAdaptiveSnackBar(
+  BuildContext context, {
+  required Widget content,
+  Color? backgroundColor,
+  Duration duration = const Duration(seconds: 4),
+  SnackBarAction? action,
+  bool? avoidBottomTabBar,
+  ScaffoldMessengerState? messenger,
+}) {
+  final effectiveMessenger = messenger ?? ScaffoldMessenger.maybeOf(context);
+  if (effectiveMessenger == null) return;
+  final shouldAvoidBottom =
+      avoidBottomTabBar ?? LiquidGlassChromeScope.hasBottomTabBarOf(context);
+  effectiveMessenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: content,
+        backgroundColor: backgroundColor,
+        duration: duration,
+        action: action,
+        behavior: shouldAvoidBottom ? SnackBarBehavior.floating : null,
+        margin: shouldAvoidBottom
+            ? const EdgeInsets.fromLTRB(16, 0, 16, 92)
+            : null,
+      ),
+    );
+}
+
 /// 供三大主页面「更多操作」菜单复用的设置与关于收口入口。
 List<AdaptiveMenuEntry> buildSupportMenuEntries(BuildContext context) {
   return [

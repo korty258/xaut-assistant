@@ -138,14 +138,11 @@ class DecryptionErrorView extends StatelessWidget {
                       final detail = resetReport.failedModule != null
                           ? '清空“${resetReport.failedModule}”损坏缓存失败，已中止后续清理并保留未受损数据，请重试'
                           : '销毁损坏密钥失败，请重试或检查安全存储状态';
-                      ScaffoldMessenger.of(context)
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(
-                          SnackBar(
-                            content: Text(detail),
-                            backgroundColor: Colors.redAccent,
-                          ),
-                        );
+                      showAdaptiveSnackBar(
+                        context,
+                        content: Text(detail),
+                        backgroundColor: Colors.redAccent,
+                      );
                     }
                     return;
                   }

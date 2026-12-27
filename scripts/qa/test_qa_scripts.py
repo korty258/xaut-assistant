@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import subprocess
 import sys
@@ -406,6 +407,10 @@ class TestFlutterPathAndTimeoutLogs(unittest.TestCase):
             self.assertIn("start", calls[2])
             self.assertIn("screencap", calls[3])
             self.assertIn("force-stop", calls[4])
+
+    def test_capture_live_app_screenshot_default_wait_seconds_is_8(self) -> None:
+        sig = inspect.signature(capture_live_app_screenshot)
+        self.assertEqual(sig.parameters["wait_seconds"].default, 8.0)
 
 
 if __name__ == "__main__":

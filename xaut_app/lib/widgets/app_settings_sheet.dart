@@ -1,4 +1,6 @@
 import 'dart:async' show unawaited;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -47,24 +49,16 @@ class AppSettingsSheet extends StatelessWidget {
 
   void _showReduceTransparencySnackBar(bool next) {
     if (!hostContext.mounted) return;
-    final messenger = ScaffoldMessenger.maybeOf(hostContext);
-    if (messenger == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            next
-                ? '已开启「减弱透明与动态模糊」（高对比实心表面模式）'
-                : '已恢复标准液态玻璃透明效果',
-          ),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-          margin: hasBottomTabBar
-              ? const EdgeInsets.fromLTRB(16, 0, 16, 92)
-              : null,
-        ),
-      );
+    showAdaptiveSnackBar(
+      hostContext,
+      content: Text(
+        next
+            ? '已开启「减弱透明与动态模糊」（高对比实心表面模式）'
+            : '已恢复标准液态玻璃透明效果',
+      ),
+      duration: const Duration(seconds: 2),
+      avoidBottomTabBar: hasBottomTabBar,
+    );
   }
 
   Widget _buildSectionHeader(ThemeData theme, String title) {
@@ -139,6 +133,9 @@ class AppSettingsSheet extends StatelessWidget {
     final isClassic = appearance?.isClassicUi ?? false;
     final reduceTransparency =
         GlassAccessibilityData.of(context).reduceTransparency;
+    final showHapticToggle = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
     final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
 
     final bodyContent = ConstrainedBox(
@@ -278,40 +275,42 @@ class AppSettingsSheet extends StatelessWidget {
                         },
                       ),
                     ],
-                    _buildDivider(theme),
-                    SwitchListTile(
-                      dense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 2,
-                      ),
-                      secondary: Icon(
-                        Icons.vibration_rounded,
-                        size: 20,
-                        color: theme.colorScheme.primary,
-                      ),
-                      title: const Text(
-                        '触觉反馈',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
+                    if (showHapticToggle) ...[
+                      _buildDivider(theme),
+                      SwitchListTile(
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 2,
                         ),
-                      ),
-                      subtitle: Text(
-                        '切换页面、滑动翻周与控件点击时提供轻微震动反馈',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: theme.colorScheme.onSurfaceVariant,
+                        secondary: Icon(
+                          Icons.vibration_rounded,
+                          size: 20,
+                          color: theme.colorScheme.primary,
                         ),
+                        title: const Text(
+                          '触觉反馈',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '切换页面、滑动翻周与控件点击时提供轻微震动反馈',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        value: appearance.hapticFeedbackEnabled,
+                        onChanged: (next) {
+                          unawaited(appearance.setHapticFeedbackEnabled(next));
+                          if (next) {
+                            AppearanceProvider.triggerSelectionHaptic(context);
+                          }
+                        },
                       ),
-                      value: appearance.hapticFeedbackEnabled,
-                      onChanged: (next) {
-                        unawaited(appearance.setHapticFeedbackEnabled(next));
-                        if (next) {
-                          AppearanceProvider.triggerSelectionHaptic(context);
-                        }
-                      },
-                    ),
+                    ],
                   ],
                 ),
               ],

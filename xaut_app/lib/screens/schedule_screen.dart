@@ -76,8 +76,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   void _showClearScheduleDialog(BuildContext context, ScheduleProvider provider) {
     if (provider.courses.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('当前暂无课表数据可清空')),
+      showAdaptiveSnackBar(
+        context,
+        content: const Text('当前暂无课表数据可清空'),
       );
       return;
     }
@@ -102,17 +103,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 try {
                   await provider.clearAll();
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('已清空本地课表数据')),
+                    showAdaptiveSnackBar(
+                      context,
+                      content: const Text('已清空本地课表数据'),
                     );
                   }
                 } on Object catch (e) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('清空本地课表失败，已保留原有数据 ($e)'),
-                      backgroundColor: Colors.red,
-                    ),
+                  showAdaptiveSnackBar(
+                    context,
+                    content: Text('清空本地课表失败，已保留原有数据 ($e)'),
+                    backgroundColor: Colors.red,
                   );
                 }
               }
@@ -395,11 +396,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ),
               onReset: () {
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context)
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(
-                    const SnackBar(content: Text('已重置损坏缓存与主密钥，请重新同步教务数据')),
-                  );
+                showAdaptiveSnackBar(
+                  context,
+                  content: const Text('已重置损坏缓存与主密钥，请重新同步教务数据'),
+                );
               },
             )
           : provider.courses.isEmpty

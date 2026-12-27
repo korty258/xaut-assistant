@@ -62,20 +62,20 @@ class DiagnosticsDialog {
   /// 复制开源仓库问题反馈地址并弹出提示
   static void copyIssuesUrl(BuildContext context) {
     unawaited(Clipboard.setData(const ClipboardData(text: issuesUrl)));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('开源仓库问题反馈地址已复制: $issuesUrl'),
-        duration: Duration(seconds: 3),
-        behavior: SnackBarBehavior.floating,
-      ),
+    showAdaptiveSnackBar(
+      context,
+      content: const Text('开源仓库问题反馈地址已复制: $issuesUrl'),
+      duration: const Duration(seconds: 3),
     );
   }
 
   /// 弹出完全脱敏的客户端运行与同步诊断摘要（原生结构化展示 + 一键复制 Markdown 反馈报告）
   static Future<void> show(BuildContext context) async {
+    final hasBottomTabBar = LiquidGlassChromeScope.hasBottomTabBarOf(context);
     var snapshot = await DiagnosticsService.collectSnapshot();
     var report = snapshot.toMarkdownReport();
     if (!context.mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final theme = Theme.of(context);
     bool isRetryingMigration = false;
     String? migrationFeedback;
@@ -268,12 +268,12 @@ class DiagnosticsDialog {
             onPressed: () {
               unawaited(Clipboard.setData(ClipboardData(text: report)));
               Navigator.of(ctx).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('脱敏诊断摘要已成功复制到剪贴板'),
-                  duration: Duration(seconds: 3),
-                  behavior: SnackBarBehavior.floating,
-                ),
+              showAdaptiveSnackBar(
+                context,
+                messenger: messenger,
+                avoidBottomTabBar: hasBottomTabBar,
+                content: const Text('脱敏诊断摘要已成功复制到剪贴板'),
+                duration: const Duration(seconds: 3),
               );
             },
             icon: const Icon(Icons.copy_rounded, size: 16),
