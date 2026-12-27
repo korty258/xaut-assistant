@@ -84,6 +84,8 @@ class TestHtmlTemplatesAndCompliance(unittest.TestCase):
             self.assertIn("korty258/xaut-assistant", html_map["campus_share_poster.png"])
             self.assertIn("GPL-3.0", html_map["campus_share_poster.png"])
             self.assertIn("无课周末自动收起", html_map["readme_feature_01_schedule.png"])
+            self.assertNotIn("desktop-bar", html_map["readme_hero_banner.png"])
+            self.assertIn("height: 100%;", html_map["readme_hero_banner.png"])
 
     def test_missing_raw_assets_graceful_vs_strict(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -149,6 +151,62 @@ class TestHeadlessCommandAndRenderer(unittest.TestCase):
             self.assertIn("--window-size=1600,820", cmd)
             self.assertIn(f"--screenshot={out_png.resolve()}", cmd)
             self.assertTrue(cmd[-1].startswith("file://"))
+
+    def test_promo_spec_default_scales_and_override(self) -> None:
+        scale_map = {spec.filename: spec.default_scale for spec in render_promo_assets.PROMO_SPECS}
+        self.assertEqual(scale_map["readme_hero_banner.png"], 1)
+        self.assertEqual(scale_map["readme_feature_01_schedule.png"], 1)
+        self.assertEqual(scale_map["readme_feature_02_grades.png"], 1)
+        self.assertEqual(scale_map["readme_feature_03_exams.png"], 1)
+        self.assertEqual(scale_map["readme_feature_04_dual_style.png"], 1)
+        self.assertEqual(scale_map["campus_share_poster.png"], 2)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            raw_dir = Path(tmp) / "raw"
+            raw_dir.mkdir()
+            out_dir = Path(tmp) / "out"
+            logo = Path(tmp) / "logo.png"
+            logo.write_bytes(TINY_PNG)
+            browser = Path(tmp) / "browser.exe"
+            browser.write_bytes(b"")
+
+            seen_scales: dict[str, str] = {}
+
+            def fake_run(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                shot_path: Path | None = None
+                scale_flag = ""
+                for part in cmd:
+                    if part.startswith("--screenshot="):
+                        shot_path = Path(part.split("=", 1)[1])
+                        shot_path.write_bytes(TINY_PNG)
+                    elif part.startswith("--force-device-scale-factor="):
+                        scale_flag = part.split("=", 1)[1]
+                if shot_path is not None:
+                    seen_scales[shot_path.name] = scale_flag
+                return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+            with mock.patch("render_promo_assets.subprocess.run", side_effect=fake_run):
+                render_promo_assets.render_all_promo_assets(
+                    raw_dir=raw_dir,
+                    out_dir=out_dir,
+                    logo_path=logo,
+                    browser_path=str(browser),
+                    scale_factor=None,
+                )
+            self.assertEqual(seen_scales["readme_hero_banner.png"], "1")
+            self.assertEqual(seen_scales["readme_feature_01_schedule.png"], "1")
+            self.assertEqual(seen_scales["campus_share_poster.png"], "2")
+
+            seen_scales.clear()
+            with mock.patch("render_promo_assets.subprocess.run", side_effect=fake_run):
+                render_promo_assets.render_all_promo_assets(
+                    raw_dir=raw_dir,
+                    out_dir=out_dir,
+                    logo_path=logo,
+                    browser_path=str(browser),
+                    scale_factor=3,
+                )
+            self.assertTrue(all(v == "3" for v in seen_scales.values()))
 
 
 class TestPromoPipeline(unittest.TestCase):
