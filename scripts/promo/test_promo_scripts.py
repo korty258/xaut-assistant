@@ -317,37 +317,95 @@ class TestPromoPipeline(unittest.TestCase):
 
 
 class TestGuestWindowsPromoScript(unittest.TestCase):
-    def test_focus_and_pixel_ready_polling_contract(self) -> None:
-        script_path = PROMO_DIR / "guest_windows_promo.ps1"
-        content = script_path.read_text(encoding="utf-8")
+    def test_mks_crop_ready_handshake_contract(self) -> None:
+        guest_path = PROMO_DIR / "guest_windows_promo.ps1"
+        guest_content = guest_path.read_text(encoding="utf-8")
 
-        self.assertIn("CountInteriorColoredPixels(Rectangle rect)", content)
-        self.assertIn("bmp.Width * 0.10", content)
-        self.assertIn("bmp.Width * 0.90", content)
-        self.assertIn("bmp.Height * 0.18", content)
-        self.assertIn("bmp.Height * 0.82", content)
-        self.assertIn("y += 3", content)
-        self.assertIn("x += 3", content)
-        self.assertIn("Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b))", content)
-        self.assertIn("spread >= 20", content)
+        # Must no longer rely on GDI CopyFromScreen or pixel-color polling.
+        self.assertNotIn("CopyFromScreen", guest_content)
+        self.assertNotIn("CountInteriorColoredPixels", guest_content)
+
+        # New parameters and defaults.
+        self.assertIn('[string]$DoneSignalPath = "C:\\vm-setup\\promo_done.txt"', guest_content)
+        self.assertIn("[int]$PostReadyWaitSeconds = 6", guest_content)
+        self.assertIn("[int]$HoldTimeoutSeconds = 30", guest_content)
+
+        # Window coordinates and mks_crop_ready status fields.
+        for field in (
+            "window_left",
+            "window_top",
+            "window_width",
+            "window_height",
+            'capture_mode = "mks_crop_ready"',
+            'status = "PASS"',
+        ):
+            self.assertIn(field, guest_content)
 
         # Ensure immediate foreground focus occurs before ENC:v2 polling.
         focus_call = "[PromoWinCapture]::FocusWindow($hwnd)"
-        focus_idx = content.index(focus_call)
-        init_idx = content.index("Initialize-WindowCaptureType", content.index("if (-not $windowFound)"))
-        enc_idx = content.index('Contains("ENC:v2:")')
+        init_idx = guest_content.index(
+            "Initialize-WindowCaptureType",
+            guest_content.index("if (-not $windowFound)"),
+        )
+        first_focus_idx = guest_content.index(focus_call)
+        enc_idx = guest_content.index('Contains("ENC:v2:")')
         self.assertLess(init_idx, enc_idx)
-        self.assertLess(focus_idx, enc_idx)
+        self.assertLess(first_focus_idx, enc_idx)
 
-        # Ensure pixel polling loop and diagnostic JSON fields are present.
-        self.assertIn("[int]$RenderReadyTimeoutSeconds = 25", content)
-        self.assertIn("[int]$MinColoredPixels = 250", content)
-        self.assertIn("CountInteriorColoredPixels($bounds)", content)
-        self.assertIn("Start-Sleep -Milliseconds 1000", content)
-        self.assertIn("Start-Sleep -Milliseconds 1500", content)
-        self.assertIn("colored_pixels", content)
-        self.assertIn("render_wait_ms", content)
-        self.assertIn("warning", content)
+        # Ensure PostReadyWaitSeconds, second FocusWindow, and GetWindowBounds happen after ENC:v2.
+        wait_idx = guest_content.index("Start-Sleep -Seconds $PostReadyWaitSeconds", enc_idx)
+        second_focus_idx = guest_content.index(focus_call, wait_idx)
+        bounds_idx = guest_content.index("[PromoWinCapture]::GetWindowBounds($hwnd)", second_focus_idx)
+        report_idx = guest_content.index('$result.capture_mode = "mks_crop_ready"', bounds_idx)
+        done_poll_idx = guest_content.index("Test-Path -LiteralPath $DoneSignalPath", report_idx)
+        self.assertLess(enc_idx, wait_idx)
+        self.assertLess(wait_idx, second_focus_idx)
+        self.assertLess(second_focus_idx, bounds_idx)
+        self.assertLess(bounds_idx, report_idx)
+        self.assertLess(report_idx, done_poll_idx)
+
+        # Ensure report is written before done-signal polling and app stays running during poll.
+        move_idx = guest_content.index(
+            "Move-Item -LiteralPath $reportTmpPath -Destination $ReportOutPath -Force",
+            report_idx,
+        )
+        self.assertLess(move_idx, done_poll_idx)
+        self.assertIn("Start-Sleep -Milliseconds 500", guest_content[done_poll_idx:])
+        stop_after_poll_idx = guest_content.index("Stop-JinhuaProcesses", done_poll_idx)
+        self.assertGreater(stop_after_poll_idx, done_poll_idx)
+
+    def test_host_capture_mks_and_crop_contract(self) -> None:
+        host_path = PROMO_DIR / "capture_windows_promo.ps1"
+        host_content = host_path.read_text(encoding="utf-8")
+
+        # Guest launcher passes DoneSignalPath and updated PostReadyWaitSeconds.
+        self.assertIn('C:\\vm-setup\\promo_done.txt', host_content)
+        self.assertIn("-DoneSignalPath '$guestDoneSignalPath'", host_content)
+        self.assertIn("-PostReadyWaitSeconds 6", host_content)
+
+        # Host captures real GPU framebuffer via vmcli MKS captureScreenshot while VM is live.
+        mks_cmd = "& $vmcliPath $vmxPath MKS captureScreenshot $fullScreenHostPath"
+        self.assertIn(mks_cmd, host_content)
+        mks_idx = host_content.index(mks_cmd)
+        crop_idx = host_content.index("Save-CroppedWindowScreenshot", mks_idx)
+        done_copy_idx = host_content.index('$doneSignalHost = Join-Path $tempHelperDir "promo_done.txt"', crop_idx)
+        shutdown_idx = host_content.index('Invoke-VmRun -VmRunExe $vmrunPath -VmArgs @("stop", $vmxPath, "soft")', done_copy_idx)
+        self.assertLess(mks_idx, crop_idx)
+        self.assertLess(crop_idx, done_copy_idx)
+        self.assertLess(done_copy_idx, shutdown_idx)
+
+        # Host reads coordinates, clamps to image bounds, crops with System.Drawing.Bitmap, and falls back to copy.
+        for field in (
+            "$guestResult.window_left",
+            "$guestResult.window_top",
+            "$guestResult.window_width",
+            "$guestResult.window_height",
+            "System.Drawing.Bitmap",
+            "[Math]::Max(0, [Math]::Min(",
+            "Copy-Item -LiteralPath $SourcePath -Destination $DestinationPath -Force",
+            "$screenshotHostPath",
+        ):
+            self.assertIn(field, host_content)
 
 
 if __name__ == "__main__":
