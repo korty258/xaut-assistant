@@ -57,3 +57,7 @@ node_modules/
 # Local Pre-release QA Reports & Machine-specific Config
 qa_reports/
 scripts/qa/qa_local.json
+
+# Python bytecode
+__pycache__/
+*.pyc

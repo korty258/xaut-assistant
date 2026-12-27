@@ -35,8 +35,14 @@ function Invoke-VmRun {
         [Parameter(Mandatory = $true)][string[]]$VmArgs,
         [switch]$AllowFailure
     )
-    $output = & $VmRunExe -T ws @VmArgs 2>&1
-    $code = $LASTEXITCODE
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $output = & $VmRunExe -T ws @VmArgs 2>&1
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
     if (-not $AllowFailure -and $code -ne 0) {
         $text = ($output | Out-String).Trim()
         throw "vmrun failed (exit=$code) args=$($VmArgs[0]): $text"
@@ -47,16 +53,40 @@ function Invoke-VmRun {
     }
 }
 
-function Wait-ForToolsRunning {
+function Invoke-GhCapture {
+    param(
+        [Parameter(Mandatory = $true)][string[]]$GhArgs
+    )
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $output = & gh @GhArgs 2>&1
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    return [pscustomobject]@{
+        ExitCode = $code
+        Output   = ($output | Out-String).Trim()
+    }
+}
+
+function Wait-ForGuestReady {
     param(
         [Parameter(Mandatory = $true)][string]$VmRunExe,
         [Parameter(Mandatory = $true)][string]$VmxFile,
+        [Parameter(Mandatory = $true)][string]$GuestUser,
+        [Parameter(Mandatory = $true)][string]$GuestPass,
         [int]$TimeoutSeconds = 90
     )
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     while ($sw.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
-        $res = Invoke-VmRun -VmRunExe $VmRunExe -VmArgs @("checkToolsState", $VmxFile) -AllowFailure
-        if ($res.ExitCode -eq 0 -and $res.Output -match "running") {
+        $toolsRes = Invoke-VmRun -VmRunExe $VmRunExe -VmArgs @("checkToolsState", $VmxFile) -AllowFailure
+        if ($toolsRes.ExitCode -eq 0 -and $toolsRes.Output -match "running") {
+            return $true
+        }
+        $probeRes = Invoke-VmRun -VmRunExe $VmRunExe -VmArgs @("-gu", $GuestUser, "-gp", $GuestPass, "fileExistsInGuest", $VmxFile, "C:\Windows\explorer.exe") -AllowFailure
+        if ($probeRes.ExitCode -eq 0 -and $probeRes.Output -match "exists") {
             return $true
         }
         Start-Sleep -Seconds 2
@@ -106,11 +136,11 @@ function Resolve-WindowsZipPath {
 
     $runId = ""
     if ($PrNum) {
-        $checksOut = & gh pr checks $PrNum --json name,link 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            throw "Failed to inspect PR #$PrNum checks via gh."
+        $checksRes = Invoke-GhCapture -GhArgs @("pr", "checks", $PrNum, "--json", "name,link")
+        if ($checksRes.ExitCode -ne 0) {
+            throw "Failed to inspect PR #$PrNum checks via gh: $($checksRes.Output)"
         }
-        $checks = @($checksOut | Out-String | ConvertFrom-Json)
+        $checks = @($checksRes.Output | ConvertFrom-Json)
         foreach ($c in $checks) {
             if ($c.link -match "/actions/runs/(\d+)") {
                 $runId = $Matches[1]
@@ -118,21 +148,27 @@ function Resolve-WindowsZipPath {
             }
         }
     } else {
-        $runsOut = & gh run list --workflow ci_cd.yml --status success --limit 20 --json databaseId,event 2>&1
-        if ($LASTEXITCODE -ne 0) {
+        $repoRes = Invoke-GhCapture -GhArgs @("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
+        if ($repoRes.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($repoRes.Output)) {
+            throw "Failed to resolve GitHub repository name via gh. Please pass -PrNumber or -ZipPath explicitly."
+        }
+        $repoSlug = $repoRes.Output.Trim()
+
+        $runsRes = Invoke-GhCapture -GhArgs @("run", "list", "--workflow", "ci_cd.yml", "--status", "success", "--limit", "20", "--json", "databaseId,event")
+        if ($runsRes.ExitCode -ne 0) {
             throw "Failed to list successful ci_cd.yml workflow runs via gh. Please pass -PrNumber or -ZipPath explicitly."
         }
-        $runs = @($runsOut | Out-String | ConvertFrom-Json)
+        $runs = @($runsRes.Output | ConvertFrom-Json)
         foreach ($r in $runs) {
             $candId = [string]$r.databaseId
             if (-not $candId) {
                 continue
             }
-            $artOut = & gh api "repos/{owner}/{repo}/actions/runs/$candId/artifacts" 2>&1
-            if ($LASTEXITCODE -ne 0) {
+            $artRes = Invoke-GhCapture -GhArgs @("api", "repos/$repoSlug/actions/runs/$candId/artifacts")
+            if ($artRes.ExitCode -ne 0) {
                 continue
             }
-            $artObj = $artOut | Out-String | ConvertFrom-Json
+            $artObj = $artRes.Output | ConvertFrom-Json
             if ($artObj -and $artObj.artifacts) {
                 $winArt = @($artObj.artifacts | Where-Object { $_.name -eq "windows-zip" -and -not $_.expired })
                 if ($winArt.Count -gt 0) {
@@ -244,8 +280,8 @@ try {
     $null = Invoke-VmRun -VmRunExe $vmrunPath -VmArgs @("start", $vmxPath, "nogui")
     $vmStartedByUs = $true
 
-    if (-not (Wait-ForToolsRunning -VmRunExe $vmrunPath -VmxFile $vmxPath -TimeoutSeconds $ToolsTimeoutSeconds)) {
-        throw "Timed out waiting for VMware Tools to reach running state (${ToolsTimeoutSeconds}s)."
+    if (-not (Wait-ForGuestReady -VmRunExe $vmrunPath -VmxFile $vmxPath -GuestUser $guestUser -GuestPass $guestPass -TimeoutSeconds $ToolsTimeoutSeconds)) {
+        throw "Timed out waiting for guest VMware Tools / fileExistsInGuest readiness (${ToolsTimeoutSeconds}s)."
     }
 
     # Ensure guest staging directory exists.
@@ -285,8 +321,8 @@ Restart-Computer -Force
         $null = Invoke-VmRun -VmRunExe $vmrunPath -VmArgs @("-gu", $guestUser, "-gp", $guestPass, "runProgramInGuest", $vmxPath, "-noWait", "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\vm-setup\volatile_autologon.ps1") -AllowFailure
 
         Start-Sleep -Seconds 6
-        if (-not (Wait-ForToolsRunning -VmRunExe $vmrunPath -VmxFile $vmxPath -TimeoutSeconds $ToolsTimeoutSeconds)) {
-            throw "Timed out waiting for VMware Tools after volatile AutoLogon reboot."
+        if (-not (Wait-ForGuestReady -VmRunExe $vmrunPath -VmxFile $vmxPath -GuestUser $guestUser -GuestPass $guestPass -TimeoutSeconds $ToolsTimeoutSeconds)) {
+            throw "Timed out waiting for guest readiness after volatile AutoLogon reboot."
         }
 
         $explorerReady = $false
@@ -331,9 +367,9 @@ Restart-Computer -Force
     Write-Utf8NoBom -Path $guestLauncherHost -Text $guestLauncherContent
     $null = Invoke-VmRun -VmRunExe $vmrunPath -VmArgs @("-gu", $guestUser, "-gp", $guestPass, "copyFileFromHostToGuest", $vmxPath, $guestLauncherHost, "C:\vm-setup\run_guest_qa.ps1")
 
-    # Step 5: Execute guest QA script in interactive desktop session.
+    # Step 5: Execute guest QA script in interactive desktop session (with retries for vmusr startup).
     Write-Host "Running guest_windows_qa.ps1 in interactive guest session..."
-    $null = Invoke-VmRun -VmRunExe $vmrunPath -VmArgs @(
+    $interactiveArgs = @(
         "-gu", $guestUser,
         "-gp", $guestPass,
         "runProgramInGuest",
@@ -348,6 +384,25 @@ Restart-Computer -Force
         "-File",
         "C:\vm-setup\run_guest_qa.ps1"
     )
+    $maxLaunchAttempts = 8
+    $launched = $false
+    $lastLaunchOutput = ""
+    for ($attempt = 1; $attempt -le $maxLaunchAttempts; $attempt++) {
+        $launchRes = Invoke-VmRun -VmRunExe $vmrunPath -VmArgs $interactiveArgs -AllowFailure
+        if ($launchRes.ExitCode -eq 0) {
+            Write-Host "Interactive guest launch succeeded on attempt $attempt/$maxLaunchAttempts."
+            $launched = $true
+            break
+        }
+        $lastLaunchOutput = $launchRes.Output
+        Write-Host "Interactive guest launch attempt $attempt/$maxLaunchAttempts failed (exit=$($launchRes.ExitCode)): $lastLaunchOutput"
+        if ($attempt -lt $maxLaunchAttempts) {
+            Start-Sleep -Seconds 4
+        }
+    }
+    if (-not $launched) {
+        throw "Failed to launch guest_windows_qa.ps1 interactively after $maxLaunchAttempts attempts: $lastLaunchOutput"
+    }
 
     $readyFlagHost = Join-Path $tempHelperDir "ready.flag"
     $qaSw = [System.Diagnostics.Stopwatch]::StartNew()

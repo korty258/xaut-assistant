@@ -236,12 +236,62 @@ def _download_pr_apk(pr_number: str, download_dir: Path) -> str | None:
     return None
 
 
+DEFAULT_E2E_TIMEOUT_SECONDS = 900
+
+
+def resolve_flutter_path(configured_path: str = "") -> str | None:
+    """Resolve flutter executable: explicit config path first, then PATH."""
+    if configured_path and not configured_path.startswith("<"):
+        candidate = Path(configured_path)
+        if candidate.is_file():
+            return str(candidate)
+    if os.name == "nt":
+        return shutil.which("flutter.bat") or shutil.which("flutter")
+    return shutil.which("flutter")
+
+
+def _decode_timeout_stream(data: str | bytes | None) -> str:
+    """Safely convert subprocess TimeoutExpired stdout/stderr payload to str."""
+    if data is None:
+        return ""
+    if isinstance(data, bytes):
+        return data.decode("utf-8", errors="replace")
+    return data
+
+
+def run_e2e_with_timeout(
+    e2e_cmd: list[str],
+    *,
+    cwd: Path,
+    android_dir: Path,
+    timeout_s: int = DEFAULT_E2E_TIMEOUT_SECONDS,
+) -> tuple[bool, int | None, bool, str]:
+    """Run Flutter integration test, always persisting stdout/stderr even on timeout.
+
+    Returns (passed, returncode, timed_out, error_message).
+    """
+    stdout_path = android_dir / "e2e_stdout.log"
+    stderr_path = android_dir / "e2e_stderr.log"
+    try:
+        e2e_proc = _run_cmd(e2e_cmd, cwd=cwd, timeout=timeout_s)
+        stdout_path.write_text(e2e_proc.stdout, encoding="utf-8")
+        stderr_path.write_text(e2e_proc.stderr, encoding="utf-8")
+        if e2e_proc.returncode == 0:
+            return True, 0, False, ""
+        return False, e2e_proc.returncode, False, f"Flutter integration test failed (exit={e2e_proc.returncode})."
+    except subprocess.TimeoutExpired as exc:
+        stdout_path.write_text(_decode_timeout_stream(exc.stdout), encoding="utf-8")
+        stderr_path.write_text(_decode_timeout_stream(exc.stderr), encoding="utf-8")
+        return False, None, True, f"Flutter integration test timed out after {timeout_s}s."
+
+
 def _load_android_config(config_path: Path) -> dict[str, Any]:
     defaults: dict[str, Any] = {
         "avd_name": "",
         "device_serial": "",
         "adb_path": "",
         "emulator_path": "",
+        "flutter_path": "",
         "emulator_args": ["-no-boot-anim", "-no-audio", "-gpu", "auto"],
         "stop_emulator_after_run": True,
         "jank_percent_threshold": 15.0,
@@ -275,7 +325,7 @@ def run_android_qa(
     cfg = _load_android_config(config_path)
     adb_path = detect_android_tool("adb", str(cfg.get("adb_path", "")))
     emulator_path = detect_android_tool("emulator", str(cfg.get("emulator_path", "")))
-    flutter_path = shutil.which("flutter.bat" if os.name == "nt" else "flutter") or shutil.which("flutter")
+    flutter_path = resolve_flutter_path(str(cfg.get("flutter_path", "")))
 
     result: dict[str, Any] = {
         "status": "FAIL",
@@ -373,7 +423,7 @@ def run_android_qa(
         _run_cmd([adb_path, "-s", serial, "logcat", "-c"], timeout=15)
 
         if not flutter_path:
-            raise RuntimeError("flutter executable not found in PATH.")
+            raise RuntimeError("flutter executable not found (configure android.flutter_path or add to PATH).")
 
         xaut_app_dir = repo_root / "xaut_app"
         e2e_cmd = [
@@ -387,38 +437,50 @@ def run_android_qa(
             e2e_cmd.append("--no-pub")
 
         result["e2e_command"] = " ".join(e2e_cmd)
-        e2e_proc = _run_cmd(e2e_cmd, cwd=xaut_app_dir, timeout=600)
-        (android_dir / "e2e_stdout.log").write_text(e2e_proc.stdout, encoding="utf-8")
-        (android_dir / "e2e_stderr.log").write_text(e2e_proc.stderr, encoding="utf-8")
-        result["e2e_passed"] = e2e_proc.returncode == 0
-        if not result["e2e_passed"]:
-            result["errors"].append(f"Flutter integration test failed (exit={e2e_proc.returncode}).")
-
-        # Collect GPU frame metrics.
-        gfx_res = _run_cmd([adb_path, "-s", serial, "shell", "dumpsys", "gfxinfo", PACKAGE_NAME], timeout=20)
-        (android_dir / "gfxinfo_raw.txt").write_text(gfx_res.stdout, encoding="utf-8")
-        result["gfxinfo"] = parse_gfxinfo(gfx_res.stdout)
-
-        # Capture screenshot.
-        shot_proc = subprocess.run(
-            [adb_path, "-s", serial, "exec-out", "screencap", "-p"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=20,
-            check=False,
+        e2e_passed, _e2e_rc, e2e_timed_out, e2e_err = run_e2e_with_timeout(
+            e2e_cmd,
+            cwd=xaut_app_dir,
+            android_dir=android_dir,
+            timeout_s=DEFAULT_E2E_TIMEOUT_SECONDS,
         )
-        if shot_proc.returncode == 0 and shot_proc.stdout.startswith(b"\x89PNG"):
-            screenshot_path.write_bytes(shot_proc.stdout)
-            result["screenshot_path"] = str(screenshot_path)
+        result["e2e_passed"] = e2e_passed
+        result["e2e_timed_out"] = e2e_timed_out
+        if e2e_err:
+            result["errors"].append(e2e_err)
 
-        # Collect logcat errors.
-        log_res = _run_cmd([adb_path, "-s", serial, "logcat", "-d", "*:E"], timeout=25)
-        (android_dir / "logcat_errors_raw.txt").write_text(log_res.stdout, encoding="utf-8")
-        err_lines = filter_logcat_errors(log_res.stdout)
-        result["logcat_errors"] = err_lines
-        result["logcat_error_count"] = len(err_lines)
-        if err_lines:
-            result["errors"].append(f"Detected {len(err_lines)} critical logcat error line(s).")
+        # Always collect GPU metrics, screenshot, and logcat errors even after E2E timeout
+        # so startup crashes (e.g. missing native ABI libflutter.so) are surfaced immediately.
+        try:
+            gfx_res = _run_cmd([adb_path, "-s", serial, "shell", "dumpsys", "gfxinfo", PACKAGE_NAME], timeout=20)
+            (android_dir / "gfxinfo_raw.txt").write_text(gfx_res.stdout, encoding="utf-8")
+            result["gfxinfo"] = parse_gfxinfo(gfx_res.stdout)
+        except Exception as exc:  # noqa: BLE001
+            result["warnings"].append(f"Failed to collect gfxinfo: {exc}")
+
+        try:
+            shot_proc = subprocess.run(
+                [adb_path, "-s", serial, "exec-out", "screencap", "-p"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=20,
+                check=False,
+            )
+            if shot_proc.returncode == 0 and shot_proc.stdout.startswith(b"\x89PNG"):
+                screenshot_path.write_bytes(shot_proc.stdout)
+                result["screenshot_path"] = str(screenshot_path)
+        except Exception as exc:  # noqa: BLE001
+            result["warnings"].append(f"Failed to capture screenshot: {exc}")
+
+        try:
+            log_res = _run_cmd([adb_path, "-s", serial, "logcat", "-d", "*:E"], timeout=25)
+            (android_dir / "logcat_errors_raw.txt").write_text(log_res.stdout, encoding="utf-8")
+            err_lines = filter_logcat_errors(log_res.stdout)
+            result["logcat_errors"] = err_lines
+            result["logcat_error_count"] = len(err_lines)
+            if err_lines:
+                result["errors"].append(f"Detected {len(err_lines)} critical logcat error line(s).")
+        except Exception as exc:  # noqa: BLE001
+            result["warnings"].append(f"Failed to collect logcat: {exc}")
 
         # Optional release APK install & cold start timing.
         resolved_apk = apk_path.strip()

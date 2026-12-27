@@ -28,17 +28,18 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-
-        ndk {
-            abiFilters.add("arm64-v8a")
-        }
     }
 
-    packaging {
-        jniLibs {
-            excludes.add("lib/armeabi-v7a/**")
-            excludes.add("lib/x86/**")
-            excludes.add("lib/x86_64/**")
+    val isReleaseBuild = gradle.startParameter.taskNames.any {
+        it.contains("release", ignoreCase = true)
+    }
+    if (isReleaseBuild) {
+        packaging {
+            jniLibs {
+                excludes.add("lib/armeabi-v7a/**")
+                excludes.add("lib/x86/**")
+                excludes.add("lib/x86_64/**")
+            }
         }
     }
 
@@ -58,6 +59,9 @@ android {
 
     buildTypes {
         release {
+            ndk {
+                abiFilters.add("arm64-v8a")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
