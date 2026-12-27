@@ -39,7 +39,7 @@ class TestBrowserDetection(unittest.TestCase):
             edge.parent.mkdir(parents=True)
             edge.write_bytes(b"")
             with (
-                mock.patch("render_promo_assets.os.name", "nt"),
+                mock.patch("render_promo_assets.sys.platform", "win32"),
                 mock.patch.dict(
                     "render_promo_assets.os.environ",
                     {"ProgramFiles(x86)": tmp, "ProgramFiles": "", "LOCALAPPDATA": ""},
@@ -51,7 +51,7 @@ class TestBrowserDetection(unittest.TestCase):
 
     def test_path_fallback_when_no_standard_binary(self) -> None:
         with (
-            mock.patch("render_promo_assets.os.name", "posix"),
+            mock.patch("render_promo_assets.sys.platform", "linux"),
             mock.patch("render_promo_assets.Path.is_file", return_value=False),
             mock.patch("render_promo_assets.shutil.which", return_value="/usr/bin/chromium"),
         ):

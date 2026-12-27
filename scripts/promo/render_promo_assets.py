@@ -268,34 +268,34 @@ def detect_browser_executable(explicit_path: str = "") -> str | None:
             return str(cand)
 
     candidates: list[str] = []
-    if os.name == "nt":
-        for env_key, rel_paths in (
+    if sys.platform == "win32":
+        for env_key, rel_parts in (
             (
                 "ProgramFiles(x86)",
                 (
-                    r"Microsoft\Edge\Application\msedge.exe",
-                    r"Google\Chrome\Application\chrome.exe",
+                    ("Microsoft", "Edge", "Application", "msedge.exe"),
+                    ("Google", "Chrome", "Application", "chrome.exe"),
                 ),
             ),
             (
                 "ProgramFiles",
                 (
-                    r"Microsoft\Edge\Application\msedge.exe",
-                    r"Google\Chrome\Application\chrome.exe",
+                    ("Microsoft", "Edge", "Application", "msedge.exe"),
+                    ("Google", "Chrome", "Application", "chrome.exe"),
                 ),
             ),
             (
                 "LOCALAPPDATA",
                 (
-                    r"Microsoft\Edge\Application\msedge.exe",
-                    r"Google\Chrome\Application\chrome.exe",
+                    ("Microsoft", "Edge", "Application", "msedge.exe"),
+                    ("Google", "Chrome", "Application", "chrome.exe"),
                 ),
             ),
         ):
             root = os.environ.get(env_key, "").strip()
             if root:
-                for rel in rel_paths:
-                    candidates.append(str(Path(root) / rel))
+                for parts in rel_parts:
+                    candidates.append(str(Path(root).joinpath(*parts)))
     else:
         candidates.extend(
             [
