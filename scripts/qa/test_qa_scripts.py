@@ -205,6 +205,35 @@ class TestVerdictAndReport(unittest.TestCase):
         self.assertIn("qa_reports/test/android/app_screen.png", md)
         self.assertNotIn("座位号", md)
 
+    def test_markdown_report_marks_empty_gfxinfo_na(self) -> None:
+        for parsed_flag in (False, True):
+            empty_gfx_android = dict(
+                self.android_ok,
+                gfxinfo={
+                    "parsed": parsed_flag,
+                    "total_frames": 0,
+                    "janky_frames": 0,
+                    "jank_percent": 0.0,
+                    "p50_ms": 0.0,
+                    "p90_ms": 0.0,
+                    "p95_ms": 0.0,
+                    "p99_ms": 0.0,
+                },
+            )
+            md = render_markdown_report(
+                run_id="20261227_050000",
+                android_result=empty_gfx_android,
+                windows_result=self.windows_ok,
+                android_skipped=False,
+                windows_skipped=False,
+                cold_start_ms_threshold=8000,
+            )
+            lines = md.splitlines()
+            janky_line = next(line for line in lines if "总渲染帧 / Janky frames" in line)
+            pct_line = next(line for line in lines if "帧耗时 P50 / P90 / P95 / P99 (ms)" in line)
+            self.assertTrue(janky_line.endswith("| `N/A` |"), janky_line)
+            self.assertTrue(pct_line.endswith("| `N/A` |"), pct_line)
+
     def test_skipped_overall(self) -> None:
         self.assertEqual(compute_overall_verdict("SKIPPED", "PASS"), "PASS")
         self.assertEqual(compute_overall_verdict("SKIPPED", "FAIL"), "FAIL")
@@ -331,10 +360,52 @@ class TestFlutterPathAndTimeoutLogs(unittest.TestCase):
             self.assertTrue(ok)
             self.assertTrue(shot_path.is_file())
             self.assertTrue(shot_path.read_bytes().startswith(b"\x89PNG"))
-            self.assertEqual(len(calls), 3)
-            self.assertIn("start", calls[0])
-            self.assertIn("screencap", calls[1])
-            self.assertIn("force-stop", calls[2])
+            self.assertEqual(len(calls), 4)
+            self.assertIn("path", calls[0])
+            self.assertIn("start", calls[1])
+            self.assertIn("screencap", calls[2])
+            self.assertIn("force-stop", calls[3])
+
+    def test_capture_live_app_screenshot_reinstalls_fallback_apk_when_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            shot_path = Path(tmp) / "app_screen.png"
+            fallback_apk = Path(tmp) / "app-debug.apk"
+            fallback_apk.write_bytes(b"PK\x03\x04fakeapk")
+            calls: list[list[str]] = []
+
+            def fake_run_cmd(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                calls.append(args)
+                if "pm" in args and "path" in args:
+                    return subprocess.CompletedProcess(args=args, returncode=0, stdout="", stderr="")
+                if "install" in args:
+                    return subprocess.CompletedProcess(args=args, returncode=0, stdout="Success\n", stderr="")
+                return subprocess.CompletedProcess(args=args, returncode=0, stdout="Status: ok\n", stderr="")
+
+            def fake_sub_run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+                calls.append(args)
+                return subprocess.CompletedProcess(args=args, returncode=0, stdout=b"\x89PNG\r\n\x1a\nfake", stderr=b"")
+
+            with (
+                mock.patch("run_android_qa._run_cmd", side_effect=fake_run_cmd),
+                mock.patch("run_android_qa.subprocess.run", side_effect=fake_sub_run),
+            ):
+                ok = capture_live_app_screenshot(
+                    "adb",
+                    "emulator-5554",
+                    shot_path,
+                    wait_seconds=0,
+                    fallback_apk_path=fallback_apk,
+                )
+
+            self.assertTrue(ok)
+            self.assertTrue(shot_path.is_file())
+            self.assertEqual(len(calls), 5)
+            self.assertIn("path", calls[0])
+            self.assertIn("install", calls[1])
+            self.assertIn(str(fallback_apk), calls[1])
+            self.assertIn("start", calls[2])
+            self.assertIn("screencap", calls[3])
+            self.assertIn("force-stop", calls[4])
 
 
 if __name__ == "__main__":

@@ -291,9 +291,24 @@ def capture_live_app_screenshot(
     screenshot_path: Path,
     *,
     wait_seconds: float = 4.0,
+    fallback_apk_path: Path | None = None,
 ) -> bool:
     """Launch main activity, wait for rendering, capture PNG screenshot, and force-stop."""
     try:
+        pm_res = _run_cmd(
+            [adb_path, "-s", serial, "shell", "pm", "path", PACKAGE_NAME],
+            timeout=15,
+        )
+        if not pm_res.stdout.strip():
+            if fallback_apk_path is None or not fallback_apk_path.is_file():
+                return False
+            install_res = _run_cmd(
+                [adb_path, "-s", serial, "install", "-r", str(fallback_apk_path)],
+                timeout=120,
+            )
+            if install_res.returncode != 0:
+                return False
+
         start_res = _run_cmd(
             [adb_path, "-s", serial, "shell", "am", "start", "-W", "-n", MAIN_ACTIVITY],
             timeout=60,
@@ -492,7 +507,22 @@ def run_android_qa(
 
         try:
             if not e2e_timed_out:
-                if capture_live_app_screenshot(adb_path, serial, screenshot_path, wait_seconds=4.0):
+                fallback_debug_apk = (
+                    repo_root
+                    / "xaut_app"
+                    / "build"
+                    / "app"
+                    / "outputs"
+                    / "flutter-apk"
+                    / "app-debug.apk"
+                )
+                if capture_live_app_screenshot(
+                    adb_path,
+                    serial,
+                    screenshot_path,
+                    wait_seconds=4.0,
+                    fallback_apk_path=fallback_debug_apk,
+                ):
                     result["screenshot_path"] = str(screenshot_path)
         except Exception as exc:  # noqa: BLE001
             result["warnings"].append(f"Failed to capture screenshot: {exc}")

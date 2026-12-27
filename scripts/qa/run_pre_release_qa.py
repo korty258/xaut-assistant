@@ -132,16 +132,27 @@ def render_markdown_report(
         lines.append("| Android | 全部检查 | SKIPPED | - | `SKIPPED` |")
     else:
         gfx = android_result.get("gfxinfo") or {}
+        has_gfx_frames = bool(gfx.get("parsed")) and int(gfx.get("total_frames", 0)) > 0
         jank_thr = android_result.get("jank_percent_threshold", 15.0)
         p95_thr = android_result.get("p95_ms_threshold", 24.0)
+        jank_verdict = (
+            ("PASS" if float(gfx.get("jank_percent", 0.0)) <= float(jank_thr) else "WARN")
+            if has_gfx_frames
+            else "N/A"
+        )
+        p95_verdict = (
+            ("PASS" if float(gfx.get("p95_ms", 0.0)) <= float(p95_thr) else "WARN")
+            if has_gfx_frames
+            else "N/A"
+        )
         lines.append(
             f"| Android | E2E 5 场景集成测试 | {'PASS' if android_result.get('e2e_passed') else 'FAIL'} | 全绿 | `{'PASS' if android_result.get('e2e_passed') else 'FAIL'}` |"
         )
         lines.append(
-            f"| Android | 总渲染帧 / Janky frames | {gfx.get('total_frames', 0)} / {gfx.get('janky_frames', 0)} ({gfx.get('jank_percent', 0.0)}%) | <= {jank_thr}% | `{'PASS' if float(gfx.get('jank_percent', 0.0)) <= float(jank_thr) else 'WARN'}` |"
+            f"| Android | 总渲染帧 / Janky frames | {gfx.get('total_frames', 0)} / {gfx.get('janky_frames', 0)} ({gfx.get('jank_percent', 0.0)}%) | <= {jank_thr}% | `{jank_verdict}` |"
         )
         lines.append(
-            f"| Android | 帧耗时 P50 / P90 / P95 / P99 (ms) | {gfx.get('p50_ms', 0.0)} / {gfx.get('p90_ms', 0.0)} / {gfx.get('p95_ms', 0.0)} / {gfx.get('p99_ms', 0.0)} | P95 <= {p95_thr}ms | `{'PASS' if float(gfx.get('p95_ms', 0.0)) <= float(p95_thr) else 'WARN'}` |"
+            f"| Android | 帧耗时 P50 / P90 / P95 / P99 (ms) | {gfx.get('p50_ms', 0.0)} / {gfx.get('p90_ms', 0.0)} / {gfx.get('p95_ms', 0.0)} / {gfx.get('p99_ms', 0.0)} | P95 <= {p95_thr}ms | `{p95_verdict}` |"
         )
         err_cnt = int(android_result.get("logcat_error_count", 0))
         lines.append(
