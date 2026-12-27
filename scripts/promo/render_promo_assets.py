@@ -39,6 +39,7 @@ class PromoSpec:
     height: int
     title: str
     required_keys: tuple[str, ...]
+    default_scale: int = 1
 
 
 PROMO_SPECS: tuple[PromoSpec, ...] = (
@@ -48,6 +49,7 @@ PROMO_SPECS: tuple[PromoSpec, ...] = (
         height=820,
         title="README Hero Banner",
         required_keys=("windows_01_schedule_desktop", "android_01_schedule_glass"),
+        default_scale=1,
     ),
     PromoSpec(
         filename="readme_feature_01_schedule.png",
@@ -55,6 +57,7 @@ PROMO_SPECS: tuple[PromoSpec, ...] = (
         height=1320,
         title="Feature 01 Schedule",
         required_keys=("android_01_schedule_glass",),
+        default_scale=1,
     ),
     PromoSpec(
         filename="readme_feature_02_grades.png",
@@ -62,6 +65,7 @@ PROMO_SPECS: tuple[PromoSpec, ...] = (
         height=1320,
         title="Feature 02 Grades",
         required_keys=("android_02_grades_glass",),
+        default_scale=1,
     ),
     PromoSpec(
         filename="readme_feature_03_exams.png",
@@ -69,6 +73,7 @@ PROMO_SPECS: tuple[PromoSpec, ...] = (
         height=1320,
         title="Feature 03 Exams",
         required_keys=("android_03_exams_glass",),
+        default_scale=1,
     ),
     PromoSpec(
         filename="readme_feature_04_dual_style.png",
@@ -76,6 +81,7 @@ PROMO_SPECS: tuple[PromoSpec, ...] = (
         height=1320,
         title="Feature 04 Dual Style",
         required_keys=("android_04_settings_sheet", "android_05_schedule_classic"),
+        default_scale=1,
     ),
     PromoSpec(
         filename="campus_share_poster.png",
@@ -87,6 +93,7 @@ PROMO_SPECS: tuple[PromoSpec, ...] = (
             "android_02_grades_glass",
             "android_03_exams_glass",
         ),
+        default_scale=2,
     ),
 )
 
@@ -187,30 +194,9 @@ html, body {
     0 36px 80px rgba(15, 23, 42, 0.22),
     0 12px 28px rgba(37, 99, 235, 0.16);
 }
-.desktop-bar {
-  height: 30px;
-  padding: 0 14px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  background: linear-gradient(180deg, rgba(248,250,252,0.95), rgba(226,232,240,0.72));
-  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
-}
-.win-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-}
-.desktop-bar-title {
-  margin-left: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #475569;
-  letter-spacing: 0.2px;
-}
 .desktop-body {
   width: 100%;
-  height: calc(100% - 30px);
+  height: 100%;
   background: #eef4fc;
   overflow: hidden;
 }
@@ -405,11 +391,11 @@ def _build_hero_banner_html(uris: dict[str, str], logo_uri: str) -> str:
       justify-content: space-between;
       width: 100%;
       height: 100%;
-      padding: 64px 72px;
-      gap: 36px;
+      padding: 64px 52px;
+      gap: 28px;
     }
     .hero-left {
-      width: 560px;
+      width: 480px;
       display: flex;
       flex-direction: column;
       gap: 24px;
@@ -446,26 +432,26 @@ def _build_hero_banner_html(uris: dict[str, str], logo_uri: str) -> str:
     }
     .hero-desktop {
       position: absolute;
-      right: 12px;
-      top: 66px;
-      width: 780px;
-      height: 500px;
+      left: 100px;
+      top: 56px;
+      width: 788px;
+      height: 472px;
     }
     .hero-phone-main {
       position: absolute;
-      left: 0;
-      bottom: 24px;
-      width: 256px;
-      height: 540px;
-      transform: rotate(-2.5deg);
+      left: -6px;
+      bottom: 18px;
+      width: 214px;
+      height: 452px;
+      transform: rotate(-3deg);
       z-index: 4;
     }
     .hero-phone-side {
       position: absolute;
-      right: -6px;
-      bottom: 12px;
-      width: 214px;
-      height: 452px;
+      right: -2px;
+      bottom: 10px;
+      width: 188px;
+      height: 396px;
       transform: rotate(4deg);
       z-index: 3;
     }
@@ -496,12 +482,6 @@ def _build_hero_banner_html(uris: dict[str, str], logo_uri: str) -> str:
       </div>
       <div class="hero-right">
         <div class="desktop-shell hero-desktop">
-          <div class="desktop-bar">
-            <span class="win-dot" style="background:#fb7185;"></span>
-            <span class="win-dot" style="background:#fbbf24;"></span>
-            <span class="win-dot" style="background:#34d399;"></span>
-            <span class="desktop-bar-title">金花助手 · Windows 桌面端</span>
-          </div>
           <div class="desktop-body">{desktop_content}</div>
         </div>
         <div class="phone-frame hero-phone-side"><div class="phone-screen">{phone_side}</div></div>
@@ -927,7 +907,7 @@ def build_headless_screenshot_cmd(
     out_png: Path,
     width: int,
     height: int,
-    scale_factor: int = 2,
+    scale_factor: int = 1,
 ) -> list[str]:
     """Construct the headless Edge/Chrome screenshot CLI command."""
     return [
@@ -952,7 +932,7 @@ def render_all_promo_assets(
     browser_path: str = "",
     keep_html: bool = False,
     strict: bool = False,
-    scale_factor: int = 2,
+    scale_factor: int | None = None,
 ) -> list[Path]:
     """Render all 6 promo assets into `<out_dir>/final/`."""
     resolved_browser = detect_browser_executable(browser_path)
@@ -1005,13 +985,14 @@ def _render_specs(
     html_dir: Path,
     final_dir: Path,
     html_map: dict[str, str],
-    scale_factor: int,
+    scale_factor: int | None,
     written: list[Path],
 ) -> None:
     for spec in PROMO_SPECS:
         html_path = html_dir / f"{Path(spec.filename).stem}.html"
         out_png = final_dir / spec.filename
         html_path.write_text(html_map[spec.filename], encoding="utf-8")
+        effective_scale = scale_factor if scale_factor is not None else spec.default_scale
 
         cmd = build_headless_screenshot_cmd(
             browser_path=resolved_browser,
@@ -1019,7 +1000,7 @@ def _render_specs(
             out_png=out_png,
             width=spec.width,
             height=spec.height,
-            scale_factor=scale_factor,
+            scale_factor=effective_scale,
         )
         proc = subprocess.run(
             cmd,
@@ -1037,7 +1018,7 @@ def _render_specs(
                 f"{proc.stderr.strip() or proc.stdout.strip()}"
             )
         written.append(out_png)
-        print(f"[render_promo_assets] Generated {out_png} ({spec.width}x{spec.height} @{scale_factor}x)")
+        print(f"[render_promo_assets] Generated {out_png} ({spec.width}x{spec.height} @{effective_scale}x)")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1046,7 +1027,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", default="qa_reports/promo_out", help="Output base directory (writes to <out-dir>/final/).")
     parser.add_argument("--logo", default="", help="Path to app logo PNG (defaults to xaut_app/assets/logo.png).")
     parser.add_argument("--browser", default="", help="Explicit path to Edge/Chrome/Chromium executable.")
-    parser.add_argument("--scale-factor", type=int, default=2, help="Device scale factor (default: 2).")
+    parser.add_argument(
+        "--scale-factor",
+        type=int,
+        default=None,
+        help="Optional device scale factor override (defaults to each spec's default_scale).",
+    )
     parser.add_argument("--keep-html", action="store_true", help="Preserve generated HTML files in <out-dir>/html/.")
     parser.add_argument("--strict", action="store_true", help="Fail immediately if any raw screenshot is missing.")
     args = parser.parse_args(argv)

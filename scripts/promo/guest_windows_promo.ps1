@@ -12,7 +12,9 @@ param(
 
     [int]$ColdStartTimeoutSeconds = 25,
 
-    [int]$PostReadyWaitSeconds = 4
+    [int]$PostReadyWaitSeconds = 3,
+
+    [int]$CryptoUpgradeTimeoutSeconds = 20
 )
 
 $ErrorActionPreference = "Stop"
@@ -287,6 +289,8 @@ $result = [ordered]@{
     window_height         = 0
     expected_title_found  = $false
     prefs_injected        = $false
+    crypto_upgraded       = $false
+    upgrade_wait_ms       = 0
     errors                = @()
 }
 
@@ -360,10 +364,33 @@ try {
         throw "Timed out waiting for main window title within ${ColdStartTimeoutSeconds}s"
     }
 
-    # Wait for transparent encryption upgrade and first-frame rendering.
-    if ($PostReadyWaitSeconds -gt 0) {
-        Start-Sleep -Seconds $PostReadyWaitSeconds
+    # Poll shared_preferences.json until transparent encryption upgrade completes ("ENC:v2:").
+    $upgradeSw = [System.Diagnostics.Stopwatch]::StartNew()
+    $cryptoUpgraded = $false
+    $upgradeTimeoutMs = $CryptoUpgradeTimeoutSeconds * 1000
+    while ($upgradeSw.ElapsedMilliseconds -lt $upgradeTimeoutMs) {
+        if ($mainProc.HasExited) {
+            throw "jinhua_assistant.exe exited prematurely with code $($mainProc.ExitCode)"
+        }
+        try {
+            if (Test-Path -LiteralPath $prefsPath) {
+                $curPrefs = [System.IO.File]::ReadAllText($prefsPath, [System.Text.Encoding]::UTF8)
+                if ($curPrefs -and $curPrefs.Contains("ENC:v2:")) {
+                    $cryptoUpgraded = $true
+                    break
+                }
+            }
+        } catch {
+            # File may be briefly locked while Flutter writes updated prefs.
+        }
+        Start-Sleep -Milliseconds 500
     }
+    $upgradeSw.Stop()
+    $result.crypto_upgraded = [bool]$cryptoUpgraded
+    $result.upgrade_wait_ms = [int]$upgradeSw.ElapsedMilliseconds
+
+    # Wait for the 5-column widescreen schedule to finish painting.
+    Start-Sleep -Seconds 3
 
     Initialize-WindowCaptureType
     [PromoWinCapture]::FocusWindow($hwnd)
