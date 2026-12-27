@@ -52,7 +52,6 @@ class _UiStylePickerDialogState extends State<UiStylePickerDialog> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final navigator = Navigator.of(context);
     final style = _selectedStyle;
-    final hasBottomTabBar = LiquidGlassChromeScope.hasBottomTabBarOf(context);
 
     await appearance?.setUiStyle(style);
     if (!mounted) return;
@@ -71,7 +70,7 @@ class _UiStylePickerDialogState extends State<UiStylePickerDialog> {
             ),
             duration: const Duration(seconds: 2),
             behavior: SnackBarBehavior.floating,
-            margin: (!isClassic && hasBottomTabBar)
+            margin: !isClassic
                 ? const EdgeInsets.fromLTRB(16, 0, 16, 92)
                 : null,
           ),

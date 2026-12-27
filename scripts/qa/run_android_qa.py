@@ -285,6 +285,39 @@ def run_e2e_with_timeout(
         return False, None, True, f"Flutter integration test timed out after {timeout_s}s."
 
 
+def capture_live_app_screenshot(
+    adb_path: str,
+    serial: str,
+    screenshot_path: Path,
+    *,
+    wait_seconds: float = 4.0,
+) -> bool:
+    """Launch main activity, wait for rendering, capture PNG screenshot, and force-stop."""
+    try:
+        start_res = _run_cmd(
+            [adb_path, "-s", serial, "shell", "am", "start", "-W", "-n", MAIN_ACTIVITY],
+            timeout=60,
+        )
+        if start_res.returncode != 0:
+            return False
+        if wait_seconds > 0:
+            time.sleep(wait_seconds)
+        shot_proc = subprocess.run(
+            [adb_path, "-s", serial, "exec-out", "screencap", "-p"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=20,
+            check=False,
+        )
+        if shot_proc.returncode == 0 and shot_proc.stdout.startswith(b"\x89PNG"):
+            screenshot_path.parent.mkdir(parents=True, exist_ok=True)
+            screenshot_path.write_bytes(shot_proc.stdout)
+            return True
+        return False
+    finally:
+        _run_cmd([adb_path, "-s", serial, "shell", "am", "force-stop", PACKAGE_NAME], timeout=15)
+
+
 def _load_android_config(config_path: Path) -> dict[str, Any]:
     defaults: dict[str, Any] = {
         "avd_name": "",
@@ -458,16 +491,9 @@ def run_android_qa(
             result["warnings"].append(f"Failed to collect gfxinfo: {exc}")
 
         try:
-            shot_proc = subprocess.run(
-                [adb_path, "-s", serial, "exec-out", "screencap", "-p"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=20,
-                check=False,
-            )
-            if shot_proc.returncode == 0 and shot_proc.stdout.startswith(b"\x89PNG"):
-                screenshot_path.write_bytes(shot_proc.stdout)
-                result["screenshot_path"] = str(screenshot_path)
+            if not e2e_timed_out:
+                if capture_live_app_screenshot(adb_path, serial, screenshot_path, wait_seconds=4.0):
+                    result["screenshot_path"] = str(screenshot_path)
         except Exception as exc:  # noqa: BLE001
             result["warnings"].append(f"Failed to capture screenshot: {exc}")
 
@@ -510,6 +536,10 @@ def run_android_qa(
                     result["release_apk_status"] = "PASS" if start_res.returncode == 0 else "FAIL_START"
                     if start_res.returncode != 0:
                         result["errors"].append("Release APK cold start via `am start -W` failed.")
+                    else:
+                        release_shot = android_dir / "release_apk_screen.png"
+                        if capture_live_app_screenshot(adb_path, serial, release_shot, wait_seconds=3.0):
+                            result["release_apk_screenshot_path"] = str(release_shot)
 
         # Threshold checks (non-fatal warnings; keep errors strictly for failures/crashes).
         gfx = result["gfxinfo"]

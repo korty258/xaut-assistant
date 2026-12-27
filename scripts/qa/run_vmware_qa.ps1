@@ -140,7 +140,8 @@ function Resolve-WindowsZipPath {
         if ($checksRes.ExitCode -ne 0) {
             throw "Failed to inspect PR #$PrNum checks via gh: $($checksRes.Output)"
         }
-        $checks = @($checksRes.Output | ConvertFrom-Json)
+        $parsedChecks = $checksRes.Output | ConvertFrom-Json
+        $checks = @($parsedChecks)
         foreach ($c in $checks) {
             if ($c.link -match "/actions/runs/(\d+)") {
                 $runId = $Matches[1]
@@ -158,7 +159,8 @@ function Resolve-WindowsZipPath {
         if ($runsRes.ExitCode -ne 0) {
             throw "Failed to list successful ci_cd.yml workflow runs via gh. Please pass -PrNumber or -ZipPath explicitly."
         }
-        $runs = @($runsRes.Output | ConvertFrom-Json)
+        $parsedRuns = $runsRes.Output | ConvertFrom-Json
+        $runs = @($parsedRuns)
         foreach ($r in $runs) {
             $candId = [string]$r.databaseId
             if (-not $candId) {
@@ -170,7 +172,8 @@ function Resolve-WindowsZipPath {
             }
             $artObj = $artRes.Output | ConvertFrom-Json
             if ($artObj -and $artObj.artifacts) {
-                $winArt = @($artObj.artifacts | Where-Object { $_.name -eq "windows-zip" -and -not $_.expired })
+                $artifactsList = @($artObj.artifacts)
+                $winArt = @($artifactsList | Where-Object { $_.name -eq "windows-zip" -and -not $_.expired })
                 if ($winArt.Count -gt 0) {
                     $runId = $candId
                     break
