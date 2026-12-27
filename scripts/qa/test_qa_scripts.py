@@ -18,6 +18,7 @@ if str(QA_DIR) not in sys.path:
 
 import run_android_qa  # noqa: E402
 from run_android_qa import (  # noqa: E402
+    build_main_debug_apk,
     check_arm64_abi_support,
     filter_logcat_errors,
     parse_am_start_total_time_ms,
@@ -411,6 +412,123 @@ class TestFlutterPathAndTimeoutLogs(unittest.TestCase):
     def test_capture_live_app_screenshot_default_wait_seconds_is_8(self) -> None:
         sig = inspect.signature(capture_live_app_screenshot)
         self.assertEqual(sig.parameters["wait_seconds"].default, 8.0)
+        self.assertIs(sig.parameters["force_install"].default, False)
+
+    def test_capture_live_app_screenshot_force_install_overwrites_existing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            shot_path = Path(tmp) / "app_screen.png"
+            main_apk = Path(tmp) / "app-debug.apk"
+            main_apk.write_bytes(b"PK\x03\x04mainapk")
+            calls: list[list[str]] = []
+
+            def fake_run_cmd(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                calls.append(args)
+                if "install" in args:
+                    return subprocess.CompletedProcess(args=args, returncode=0, stdout="Success\n", stderr="")
+                return subprocess.CompletedProcess(args=args, returncode=0, stdout="Status: ok\n", stderr="")
+
+            def fake_sub_run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+                calls.append(args)
+                return subprocess.CompletedProcess(args=args, returncode=0, stdout=b"\x89PNG\r\n\x1a\nfake", stderr=b"")
+
+            with (
+                mock.patch("run_android_qa._run_cmd", side_effect=fake_run_cmd),
+                mock.patch("run_android_qa.subprocess.run", side_effect=fake_sub_run),
+            ):
+                ok = capture_live_app_screenshot(
+                    "adb",
+                    "emulator-5554",
+                    shot_path,
+                    wait_seconds=0,
+                    fallback_apk_path=main_apk,
+                    force_install=True,
+                )
+
+            self.assertTrue(ok)
+            self.assertTrue(shot_path.is_file())
+            self.assertEqual(len(calls), 4)
+            self.assertIn("install", calls[0])
+            self.assertIn("-r", calls[0])
+            self.assertIn(str(main_apk), calls[0])
+            self.assertIn("start", calls[1])
+            self.assertIn("screencap", calls[2])
+            self.assertIn("force-stop", calls[3])
+
+    def test_capture_live_app_screenshot_force_install_fails_gracefully(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            shot_path = Path(tmp) / "app_screen.png"
+            main_apk = Path(tmp) / "app-debug.apk"
+            main_apk.write_bytes(b"PK\x03\x04mainapk")
+            calls: list[list[str]] = []
+
+            def fake_run_cmd(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                calls.append(args)
+                if "install" in args:
+                    return subprocess.CompletedProcess(args=args, returncode=1, stdout="", stderr="INSTALL_FAILED")
+                return subprocess.CompletedProcess(args=args, returncode=0, stdout="", stderr="")
+
+            with mock.patch("run_android_qa._run_cmd", side_effect=fake_run_cmd):
+                ok = capture_live_app_screenshot(
+                    "adb",
+                    "emulator-5554",
+                    shot_path,
+                    wait_seconds=0,
+                    fallback_apk_path=main_apk,
+                    force_install=True,
+                )
+
+            self.assertFalse(ok)
+            self.assertFalse(shot_path.exists())
+            self.assertEqual(len(calls), 2)
+            self.assertIn("install", calls[0])
+            self.assertIn("force-stop", calls[1])
+
+    def test_build_main_debug_apk_success_and_failures(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app_dir = Path(tmp)
+            apk_path = app_dir / "build" / "app" / "outputs" / "flutter-apk" / "app-debug.apk"
+            apk_path.parent.mkdir(parents=True)
+            apk_path.write_bytes(b"PK\x03\x04debugapk")
+
+            captured_cmd: list[str] = []
+
+            def fake_ok(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+                captured_cmd.extend(args)
+                self.assertEqual(kwargs.get("cwd"), app_dir)
+                self.assertEqual(kwargs.get("timeout"), 123)
+                return subprocess.CompletedProcess(args=args, returncode=0, stdout="Built\n", stderr="")
+
+            with mock.patch("run_android_qa._run_cmd", side_effect=fake_ok):
+                built = build_main_debug_apk("/usr/bin/flutter", app_dir, timeout_s=123)
+
+            self.assertEqual(built, apk_path)
+            self.assertEqual(
+                captured_cmd,
+                [
+                    "/usr/bin/flutter",
+                    "build",
+                    "apk",
+                    "--debug",
+                    "--target=lib/main.dart",
+                    "--no-pub",
+                ],
+            )
+
+            def fake_fail(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                return subprocess.CompletedProcess(args=args, returncode=1, stdout="", stderr="boom")
+
+            with mock.patch("run_android_qa._run_cmd", side_effect=fake_fail):
+                self.assertIsNone(build_main_debug_apk("/usr/bin/flutter", app_dir))
+
+            with mock.patch(
+                "run_android_qa._run_cmd",
+                side_effect=subprocess.TimeoutExpired(cmd=["flutter"], timeout=300),
+            ):
+                self.assertIsNone(build_main_debug_apk("/usr/bin/flutter", app_dir))
+
+            apk_path.unlink()
+            with mock.patch("run_android_qa._run_cmd", side_effect=fake_ok):
+                self.assertIsNone(build_main_debug_apk("/usr/bin/flutter", app_dir, timeout_s=123))
 
 
 if __name__ == "__main__":

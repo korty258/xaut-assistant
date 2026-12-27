@@ -6,6 +6,33 @@
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-27
+
+金花助手 **`v3.1.0` 正式版**（课表动态隐藏无课周末、独立「设置与关于」分层抽屉、移动端轻量触觉反馈、长列表渲染性能与底层稳定性深度收口、双端发版前全自动 QA 套件与 CI 红线门禁加固）！汇总自 `v3.0.0` 以来经过 `v3.1.0-pre1`、`v3.1.0-rc1` 及 PR #51 的全部核心交付，正式面向 Android 与 Windows 双端发布。
+
+### ✨ Highlights（核心体验与交互升级）
+- **课表动态隐藏无课周末**：`autoHideEmptyWeekend` 默认开启，支持 5/6/7 列智能收起并联动「仅本周 / 所有周」视图，显著拓宽工作日课程卡片宽度；2 节以上大卡片放宽教室信息至 2 行显示。
+- **右上角菜单分层瘦身与独立「设置与关于」底部抽屉**：新增三态自适应 `AppSettingsSheet`（液态玻璃 / 减弱透明 / 经典 Material 3），高频操作保留顶栏菜单，全局外观、交互、课表与诊断合规统一收拢至设置抽屉；桌面端 / Web 端自动隐藏仅适用于移动端的触觉震动开关，并同步更新双风格引导弹窗与说明文案。
+- **移动端轻量触觉反馈**：接入 `HapticFeedback`（默认开启、支持随时在设置中开关，桌面端自动跳过），覆盖底栏切换、左右滑周、周次微调、学期切换与设置开关。
+- **成绩 / 考试长列表与毛玻璃滑动帧率优化**：成绩页顶部渐变 GPA 卡片去除冗余实时着色器外层，成绩与考试长列表引入 `RepaintBoundary` 隔离、`ScrollCacheExtent.pixels(600)` 预缓冲与轻量阴影参数，并新增 120 条成绩 / 60 条考试高速甩动压测用例。
+
+### 🛡️ Stability, Privacy & UX Polish（稳定性、隐私与细节收口）
+- **缺失 GPA 哨兵展示修复**：教务缺失 GPA 哨兵值 `-1.0` 统一展示为 `绩点: --`，官方明确 `0.0` 绩点正常保留显示。
+- **全站统一避让底栏提示组件 (`showAdaptiveSnackBar`)**：在三大主页、设置抽屉、日历导出、诊断、周次选择与解密错误等界面统一替换原生 `SnackBar`，避免从经典样式切回液态玻璃时悬浮底栏被提示条短暂遮挡。
+- **Android 液态玻璃着色器预热加固**：运行时从经典样式或减弱透明切回液态玻璃时自动执行幂等单飞预热着色器，消除首帧白闪并在失败时允许安全重试。
+- **强智同步脚本与 WebView 生命周期守卫**：前置 `originGuardJs` 最小桥接初始化，消除非受信任来源拦截时静默丢包导致的 35 秒超时；为 `fetchHtmlWithMetaAsync` 的响应体读取（`resp.text()`）补齐单步超时与外部中止保护；为 `WebViewPlatformAdapter.executeScript` / `executeBridgeScript` 补齐未初始化与已销毁守卫，优化 `WebViewLoginScreen.dispose()` 销毁顺序。
+- **只读计算缓存与内存态一致性**：为 `GradesProvider`（`availableSemesters` / `filteredGrades` / `summary` / `overallSummary`）与 `ExamsProvider`（按时间桶与数据版本缓存排序列表、`upcomingCount` 与 `hasExams`）引入只读计算缓存；统一撤回授权后 `ScheduleProvider` 的「仅本周」内存默认值（`true`），并在前置清空异常但 `prefs.clear()` 成功时兜底清空内存态与诊断遥测。
+- **Release 日志隐私防泄漏加固**：在存储、加密与法律合规服务中收紧 `debugPrint` 异常输出，Release 构建仅输出安全错误类型而不打印异常原文或本机文件路径。
+- **`.ics` 日历导出规范化**：修复重复事件去重 UID 后缀拼接在 `@xaut.assistant` 之后的问题，严格符合 RFC 5545 规范，并完善考试导出说明文案。
+
+### 🔧 Dependencies, CI/CD & Automated QA（依赖升级、CI 门禁与双端自动验收）
+- **依赖升级与锁文件同步**：升级 `liquid_glass_widgets ^1.33.0`、`flutter_markdown_plus ^1.1.0`、`provider ^6.1.6`、`path_provider ^2.1.7` 与 `parser_test/jsdom ^31.3.0`，同步 `xaut_app/pubspec.lock`（含 `integration_test` 传递依赖）。
+- **双端发版前全自动 QA 套件 (`scripts/qa/` & `integration_test/`)**：新增 Android AVD 5 场景 E2E 集成测试与参数化 Android AVD / VMware Win11 纯净快照零污染自动验收编排；本轮一并修复 Android E2E 结束后截屏前自动重编并覆盖安装 `lib/main.dart` 入口 Debug APK，避免停留在测试包启动页。
+- **CI 最小权限与双端产物红线门禁**：收紧 `.github/workflows/ci_cd.yml` 默认权限为 `contents: read`（仅 `publish_release` 授予 `contents: write`）；新增 Python QA 单测门禁、Android Release APK 纯 `arm64-v8a` 原生库机械校验及 Windows 绿色包产物红线校验门禁。
+- **本轮本地实测门禁数据**：`Flutter 3.50.1` / `Dart 3.14.0` 与 `Node 24` 环境下，Node 24 解析器回归测试 **50 项**、Flutter 全量单元/组件测试 **233 项** 全部通过，代码行覆盖率 **`88.20%`**（5592/6340），Python QA 脚本单测 **22 项** 全通，`dart analyze --fatal-infos` 零告警。
+
+> 完整迭代细节详见下方 `3.1.0-rc1` 与 `3.1.0-pre1` 变更记录。
+
 ## [3.1.0-rc1] - 2026-12-27
 
 金花助手 **`v3.1.0-rc1`**（候选发布版 · 界面体验与底层稳定性收口、双端发版前全自动 QA 体系与 CI 纯 `arm64-v8a` 校验门禁），汇总自 `v3.1.0-pre1` 以来的全部 5 批合并改动（PR #45 ~ #49）。
@@ -974,7 +1001,8 @@
 - 实现分学期 / 累计动态加权平均分与 GPA 演算（兼容五级制与二级制成绩）及考试倒计时智能排序。
 - 内置离线《用户服务协议》《隐私政策》《免责声明》与首次启动强制阅读知情同意门禁（`LegalGateScreen`）。
 
-[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.1.0-rc1...HEAD
+[Unreleased]: https://github.com/korty258/xaut-assistant/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/korty258/xaut-assistant/compare/v3.0.0...v3.1.0
 [3.1.0-rc1]: https://github.com/korty258/xaut-assistant/compare/v3.1.0-pre1...v3.1.0-rc1
 [3.1.0-pre1]: https://github.com/korty258/xaut-assistant/compare/v3.0.0...v3.1.0-pre1
 [3.0.0]: https://github.com/korty258/xaut-assistant/compare/v2.4.2...v3.0.0

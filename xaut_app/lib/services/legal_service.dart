@@ -16,7 +16,7 @@ class LegalService {
   static String _safeLogError(Object e) => kDebugMode ? '$e' : '${e.runtimeType}';
 
   /// 当前客户端对外统一发布版本号
-  static const String appVersion = 'v3.1.0-rc1';
+  static const String appVersion = 'v3.1.0';
 
   /// 当前合规文本版本。当协议有实质性变更时必须递增此常量，
   /// 系统检测到本地记录与该版本不一致时会自动重新唤起同意页面。

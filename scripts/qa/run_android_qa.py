@@ -285,6 +285,31 @@ def run_e2e_with_timeout(
         return False, None, True, f"Flutter integration test timed out after {timeout_s}s."
 
 
+def build_main_debug_apk(
+    flutter_path: str,
+    app_dir: Path,
+    *,
+    timeout_s: int = 300,
+) -> Path | None:
+    """Build a debug APK whose Dart entry point is `lib/main.dart`."""
+    cmd = [
+        flutter_path,
+        "build",
+        "apk",
+        "--debug",
+        "--target=lib/main.dart",
+        "--no-pub",
+    ]
+    try:
+        proc = _run_cmd(cmd, cwd=app_dir, timeout=timeout_s)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    apk_path = app_dir / "build" / "app" / "outputs" / "flutter-apk" / "app-debug.apk"
+    if proc.returncode == 0 and apk_path.is_file():
+        return apk_path
+    return None
+
+
 def capture_live_app_screenshot(
     adb_path: str,
     serial: str,
@@ -292,22 +317,31 @@ def capture_live_app_screenshot(
     *,
     wait_seconds: float = 8.0,
     fallback_apk_path: Path | None = None,
+    force_install: bool = False,
 ) -> bool:
     """Launch main activity, wait for rendering, capture PNG screenshot, and force-stop."""
     try:
-        pm_res = _run_cmd(
-            [adb_path, "-s", serial, "shell", "pm", "path", PACKAGE_NAME],
-            timeout=15,
-        )
-        if not pm_res.stdout.strip():
-            if fallback_apk_path is None or not fallback_apk_path.is_file():
-                return False
+        if force_install and fallback_apk_path is not None and fallback_apk_path.is_file():
             install_res = _run_cmd(
                 [adb_path, "-s", serial, "install", "-r", str(fallback_apk_path)],
                 timeout=120,
             )
             if install_res.returncode != 0:
                 return False
+        else:
+            pm_res = _run_cmd(
+                [adb_path, "-s", serial, "shell", "pm", "path", PACKAGE_NAME],
+                timeout=15,
+            )
+            if not pm_res.stdout.strip():
+                if fallback_apk_path is None or not fallback_apk_path.is_file():
+                    return False
+                install_res = _run_cmd(
+                    [adb_path, "-s", serial, "install", "-r", str(fallback_apk_path)],
+                    timeout=120,
+                )
+                if install_res.returncode != 0:
+                    return False
 
         start_res = _run_cmd(
             [adb_path, "-s", serial, "shell", "am", "start", "-W", "-n", MAIN_ACTIVITY],
@@ -516,12 +550,18 @@ def run_android_qa(
                     / "flutter-apk"
                     / "app-debug.apk"
                 )
+                main_debug_apk = build_main_debug_apk(flutter_path, xaut_app_dir)
+                if main_debug_apk is None:
+                    result["warnings"].append(
+                        "Failed to rebuild debug APK with lib/main.dart entry; falling back to existing APK."
+                    )
                 if capture_live_app_screenshot(
                     adb_path,
                     serial,
                     screenshot_path,
-                    wait_seconds=8.0,
-                    fallback_apk_path=fallback_debug_apk,
+                    wait_seconds=5.0,
+                    fallback_apk_path=main_debug_apk or fallback_debug_apk,
+                    force_install=bool(main_debug_apk),
                 ):
                     result["screenshot_path"] = str(screenshot_path)
         except Exception as exc:  # noqa: BLE001
