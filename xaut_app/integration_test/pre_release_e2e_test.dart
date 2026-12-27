@@ -579,6 +579,14 @@ void main() {
       );
     }
 
+    await _pumpUntil(
+      tester,
+      () => find.byType(LegalGateScreen).evaluate().length == 1,
+      maxPumps: 60,
+      description: 'previous LegalGateScreen route to finish exiting',
+    );
+    await _pumpFrames(tester, count: 6);
+
     expect(find.byType(LegalGateScreen), findsOneWidget);
     expect(find.byType(HomeScreen), findsNothing);
     _expectNoException(tester, 'Scenario 5 - Revoked back to LegalGateScreen');
