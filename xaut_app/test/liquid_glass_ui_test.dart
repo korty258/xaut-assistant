@@ -779,6 +779,51 @@ void main() {
       },
     );
 
+    testWidgets(
+      'switching back from Classic to Liquid Glass keeps SnackBar above GlassTabBar so Grades tab is tappable',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(412, 915));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          const XautApp(
+            isLegalAccepted: true,
+            initialUiStyle: AppUiStyle.classicMaterial,
+            initialHasChosenUiStyle: true,
+          ),
+        );
+        await _settleBounded(tester);
+        expect(find.byType(NavigationBar), findsOneWidget);
+
+        await tester.tap(find.byTooltip('更多操作').first);
+        await _settleBounded(tester);
+        await tester.tap(find.text('设置与关于'));
+        await _settleBounded(tester);
+        await tester.tap(find.text('切换界面风格'));
+        await _settleBounded(tester);
+        await tester.tap(find.text('液态玻璃（新）'));
+        await _settleBounded(tester);
+        await tester.tap(find.text('应用风格'));
+        await _settleBounded(tester);
+
+        expect(find.byType(GlassTabBar), findsOneWidget);
+        final snackFinder = find.byType(SnackBar);
+        expect(snackFinder, findsOneWidget);
+        final snackWidget = tester.widget<SnackBar>(snackFinder);
+        final snackMargin = snackWidget.margin as EdgeInsets?;
+        expect(snackMargin, isNotNull);
+        expect(snackMargin!.bottom, greaterThanOrEqualTo(92));
+
+        // 不隐藏 SnackBar，直接点击底部「成绩」Tab 验证不会被遮挡拦截
+        await tester.tap(
+          find.descendant(of: find.byType(GlassTabBar), matching: find.text('成绩')).first,
+        );
+        await _settleBounded(tester);
+        expect(find.byType(GradesScreen), findsOneWidget);
+        _expectNoException(tester);
+      },
+    );
+
     test(
       'Windows desktop never triggers Liquid Glass shader warmup on runtime switch',
       () async {

@@ -23,6 +23,7 @@ from run_android_qa import (  # noqa: E402
     parse_gfxinfo,
     resolve_flutter_path,
     run_e2e_with_timeout,
+    capture_live_app_screenshot,
 )
 from run_pre_release_qa import (  # noqa: E402
     compute_overall_verdict,
@@ -307,6 +308,33 @@ class TestFlutterPathAndTimeoutLogs(unittest.TestCase):
                 (report_dir / "android" / "e2e_stderr.log").read_text(encoding="utf-8"),
                 "",
             )
+
+    def test_capture_live_app_screenshot_starts_captures_and_stops(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            shot_path = Path(tmp) / "app_screen.png"
+            calls: list[list[str]] = []
+
+            def fake_run_cmd(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                calls.append(args)
+                return subprocess.CompletedProcess(args=args, returncode=0, stdout="Status: ok\n", stderr="")
+
+            def fake_sub_run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+                calls.append(args)
+                return subprocess.CompletedProcess(args=args, returncode=0, stdout=b"\x89PNG\r\n\x1a\nfake", stderr=b"")
+
+            with (
+                mock.patch("run_android_qa._run_cmd", side_effect=fake_run_cmd),
+                mock.patch("run_android_qa.subprocess.run", side_effect=fake_sub_run),
+            ):
+                ok = capture_live_app_screenshot("adb", "emulator-5554", shot_path, wait_seconds=0)
+
+            self.assertTrue(ok)
+            self.assertTrue(shot_path.is_file())
+            self.assertTrue(shot_path.read_bytes().startswith(b"\x89PNG"))
+            self.assertEqual(len(calls), 3)
+            self.assertIn("start", calls[0])
+            self.assertIn("screencap", calls[1])
+            self.assertIn("force-stop", calls[2])
 
 
 if __name__ == "__main__":
