@@ -374,6 +374,26 @@ class TestGuestWindowsPromoScript(unittest.TestCase):
         stop_after_poll_idx = guest_content.index("Stop-JinhuaProcesses", done_poll_idx)
         self.assertGreater(stop_after_poll_idx, done_poll_idx)
 
+        # Ensure PC-verified stability workarounds and prefs diagnostics are present.
+        for symbol in (
+            "NudgeResizeRedraw",
+            "MoveCursorAway",
+            "SetCursorPos",
+            "classic_material",
+            "week_synced_to_12",
+            "Get-PrefsDiagnostics",
+        ):
+            self.assertIn(symbol, guest_content)
+        self.assertLess(
+            guest_content.index("[PromoWinCapture]::MoveCursorAway()"),
+            first_focus_idx,
+        )
+        self.assertLess(wait_idx, guest_content.index("[PromoWinCapture]::NudgeResizeRedraw($hwnd)"))
+        self.assertLess(
+            guest_content.index("[PromoWinCapture]::NudgeResizeRedraw($hwnd)"),
+            second_focus_idx,
+        )
+
     def test_host_capture_mks_and_crop_contract(self) -> None:
         host_path = PROMO_DIR / "capture_windows_promo.ps1"
         host_content = host_path.read_text(encoding="utf-8")
