@@ -189,10 +189,12 @@ function Build-PromoSharedPreferencesJson {
 
     $prefs = [ordered]@{
         "flutter.jinhua_legal_terms_version"  = "2026-11-06.v7"
-        "flutter.jinhua_ui_style_v1"          = "liquid_glass"
+        # Use classic_material on Windows VMware SVGA 3D: liquid_glass GlassScaffold/GlassTabBar
+        # stalls to a blank white swapchain surface even with reduce_transparency=true.
+        "flutter.jinhua_ui_style_v1"          = "classic_material"
         "flutter.xaut_semester_start_date"    = $startMonday.ToString("yyyy-MM-dd")
         "flutter.xaut_semester_name"          = "2026-2027-1"
-        "flutter.xaut_current_week"           = $currentWeek
+        "flutter.xaut_current_week"           = 1
         "flutter.xaut_only_current_week"      = $true
         "flutter.xaut_auto_hide_empty_weekend" = $true
         "flutter.xaut_cached_courses"         = $coursesJson
@@ -237,14 +239,40 @@ public static class PromoWinCapture {
     [DllImport("user32.dll")]
     private static extern bool BringWindowToTop(IntPtr hWnd);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int X, int Y);
+
     private const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
     private const int SW_RESTORE = 9;
+    private const uint SWP_NOMOVE = 0x0002;
+    private const uint SWP_NOZORDER = 0x0004;
+    private const uint SWP_NOACTIVATE = 0x0010;
+
+    public static void MoveCursorAway() {
+        SetCursorPos(0, 0);
+    }
 
     public static void FocusWindow(IntPtr hwnd) {
         if (hwnd == IntPtr.Zero) return;
         ShowWindow(hwnd, SW_RESTORE);
         BringWindowToTop(hwnd);
         SetForegroundWindow(hwnd);
+    }
+
+    public static bool NudgeResizeRedraw(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return false;
+        RECT r;
+        if (!GetWindowRect(hwnd, out r)) return false;
+        int w = r.Right - r.Left;
+        int h = r.Bottom - r.Top;
+        if (w <= 0 || h <= 0) return false;
+        bool grew = SetWindowPos(hwnd, IntPtr.Zero, 0, 0, w + 2, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        System.Threading.Thread.Sleep(500);
+        bool restored = SetWindowPos(hwnd, IntPtr.Zero, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        return grew && restored;
     }
 
     public static Rectangle GetWindowBounds(IntPtr hwnd) {
@@ -263,6 +291,45 @@ public static class PromoWinCapture {
 }
 '@
     Add-Type -TypeDefinition $csharp -ReferencedAssemblies System.Drawing
+}
+
+function Get-PrefsDiagnostics {
+    param([string]$PrefsJsonText)
+    $diag = [ordered]@{
+        parsed       = $false
+        current_week = $null
+        key_prefixes = [ordered]@{}
+    }
+    if ([string]::IsNullOrWhiteSpace($PrefsJsonText)) {
+        return $diag
+    }
+    try {
+        $obj = $PrefsJsonText | ConvertFrom-Json
+        $diag.parsed = $true
+        foreach ($prop in $obj.PSObject.Properties) {
+            $k = [string]$prop.Name
+            $v = $prop.Value
+            if ($k -eq "flutter.xaut_current_week") {
+                $diag.current_week = $v
+            }
+            if ($null -eq $v) {
+                $diag.key_prefixes[$k] = "<null>"
+            } elseif ($v -is [string]) {
+                if ($v.StartsWith("ENC:v2:")) {
+                    $diag.key_prefixes[$k] = "ENC:v2:(len=$($v.Length))"
+                } elseif ($v.Length -gt 40) {
+                    $diag.key_prefixes[$k] = $v.Substring(0, 24) + "...(len=$($v.Length))"
+                } else {
+                    $diag.key_prefixes[$k] = $v
+                }
+            } else {
+                $diag.key_prefixes[$k] = $v
+            }
+        }
+    } catch {
+        $diag.key_prefixes["_parse_error"] = $_.Exception.Message
+    }
+    return $diag
 }
 
 $ExpectedTitle = Decode-U "\u91d1\u82b1\u52a9\u624b"
@@ -285,6 +352,11 @@ $result = [ordered]@{
     expected_title_found  = $false
     prefs_injected        = $false
     crypto_upgraded       = $false
+    initial_current_week  = 1
+    observed_current_week = $null
+    week_synced_to_12     = $false
+    resize_nudges         = 0
+    prefs_key_prefixes    = [ordered]@{}
     upgrade_wait_ms       = 0
     done_signal_received  = $false
     warning               = ""
@@ -367,11 +439,15 @@ try {
 
     # Immediately bring app window to the foreground to prevent DWM/Flutter frame throttling.
     Initialize-WindowCaptureType
+    [PromoWinCapture]::MoveCursorAway()
     [PromoWinCapture]::FocusWindow($hwnd)
 
-    # Poll shared_preferences.json until transparent encryption upgrade completes ("ENC:v2:").
+    # Poll shared_preferences.json until transparent encryption upgrade ("ENC:v2:")
+    # AND ScheduleProvider._init() rewrites xaut_current_week from 1 to 12.
     $upgradeSw = [System.Diagnostics.Stopwatch]::StartNew()
     $cryptoUpgraded = $false
+    $weekSyncedTo12 = $false
+    $lastPrefsText = ""
     $upgradeTimeoutMs = $CryptoUpgradeTimeoutSeconds * 1000
     while ($upgradeSw.ElapsedMilliseconds -lt $upgradeTimeoutMs) {
         if ($mainProc.HasExited) {
@@ -380,9 +456,21 @@ try {
         try {
             if (Test-Path -LiteralPath $prefsPath) {
                 $curPrefs = [System.IO.File]::ReadAllText($prefsPath, [System.Text.Encoding]::UTF8)
-                if ($curPrefs -and $curPrefs.Contains("ENC:v2:")) {
-                    $cryptoUpgraded = $true
-                    break
+                if ($curPrefs) {
+                    $lastPrefsText = $curPrefs
+                    if ($curPrefs.Contains("ENC:v2:")) {
+                        $cryptoUpgraded = $true
+                    }
+                    $diag = Get-PrefsDiagnostics -PrefsJsonText $curPrefs
+                    if ($diag.parsed -and $null -ne $diag.current_week) {
+                        $result.observed_current_week = $diag.current_week
+                        if ([int]$diag.current_week -eq 12) {
+                            $weekSyncedTo12 = $true
+                        }
+                    }
+                    if ($cryptoUpgraded -and $weekSyncedTo12) {
+                        break
+                    }
                 }
             }
         } catch {
@@ -392,6 +480,7 @@ try {
     }
     $upgradeSw.Stop()
     $result.crypto_upgraded = [bool]$cryptoUpgraded
+    $result.week_synced_to_12 = [bool]$weekSyncedTo12
     $result.upgrade_wait_ms = [int]$upgradeSw.ElapsedMilliseconds
 
     # Wait for Flutter DirectComposition frame to settle while staying in the foreground.
@@ -402,6 +491,33 @@ try {
         throw "jinhua_assistant.exe exited prematurely with code $($mainProc.ExitCode)"
     }
 
+    # Force WM_SIZE redraws to bypass VMware nogui missing VBlank frame-2 stalls.
+    Start-Sleep -Milliseconds 1500
+    if ([PromoWinCapture]::NudgeResizeRedraw($hwnd)) { $result.resize_nudges++ }
+    Start-Sleep -Milliseconds 1500
+    if ([PromoWinCapture]::NudgeResizeRedraw($hwnd)) { $result.resize_nudges++ }
+    Start-Sleep -Milliseconds 2000
+
+    # Refresh sanitized prefs snapshot right before reporting.
+    try {
+        if (Test-Path -LiteralPath $prefsPath) {
+            $lastPrefsText = [System.IO.File]::ReadAllText($prefsPath, [System.Text.Encoding]::UTF8)
+        }
+    } catch {
+        # Keep previous snapshot if locked.
+    }
+    $finalDiag = Get-PrefsDiagnostics -PrefsJsonText $lastPrefsText
+    if ($finalDiag.parsed -and $null -ne $finalDiag.current_week) {
+        $result.observed_current_week = $finalDiag.current_week
+        $result.week_synced_to_12 = ([int]$finalDiag.current_week -eq 12)
+    }
+    $result.prefs_key_prefixes = $finalDiag.key_prefixes
+
+    if ($mainProc.HasExited) {
+        throw "jinhua_assistant.exe exited prematurely with code $($mainProc.ExitCode)"
+    }
+
+    [PromoWinCapture]::MoveCursorAway()
     [PromoWinCapture]::FocusWindow($hwnd)
     $bounds = [PromoWinCapture]::GetWindowBounds($hwnd)
     if ($bounds -ne [System.Drawing.Rectangle]::Empty -and $bounds.Width -ge 300 -and $bounds.Height -ge 200) {

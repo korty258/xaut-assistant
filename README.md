@@ -24,6 +24,10 @@
   <a href="https://github.com/korty258/xaut-assistant/releases/latest"><strong>📥 前往 Releases 下载最新安装包 (Android APK / Windows 绿色版)</strong></a>
 </p>
 
+<p align="center">
+  <img src="assets/promo/readme_hero_banner.png" alt="金花助手 v3.1 跨端宣传主图" width="100%" />
+</p>
+
 ---
 
 ## 🌟 项目亮点
@@ -48,9 +52,10 @@
 
 ## 📱 核心功能与交互说明
 
-| 课表主界面（本周/所有周智能叠层） | 考试安排速查 | 成绩学分统计 | 教务一键全量同步 |
+| 智能课表 · 无课周末自动收起 | 成绩学分 · 多学期动态 GPA | 考试安排 · 倒计时待考优先 | 双风格引擎 · 分层设置抽屉 |
 | :---: | :---: | :---: | :---: |
-| 智能高亮当前周课程，支持周次切换 | 校区地点、考试时间与监考安排 | 自动 GPA 绩点与学分加权计算 | 原生登录穿透，支持一键全量同步 |
+| <img src="assets/promo/readme_feature_01_schedule.png" alt="智能课表 · 无课周末自动收起" width="100%" /> | <img src="assets/promo/readme_feature_02_grades.png" alt="成绩学分 · 多学期动态 GPA" width="100%" /> | <img src="assets/promo/readme_feature_03_exams.png" alt="考试安排 · 倒计时待考优先" width="100%" /> | <img src="assets/promo/readme_feature_04_dual_style.png" alt="双风格引擎 · 分层设置抽屉" width="100%" /> |
+| 本周 / 所有周智能叠层，5/6/7 列自适应，支持滑屏切周与日期联动 | 切换学期实时重算加权分与 GPA，兼容五级制 / 二级制等级成绩 | 待考科目升序置顶与倒计时角标，已结束科目自动沉底弱化 | 液态玻璃 / 经典 Material 3 无损切换，独立分层设置与合规抽屉 |
 
 ---
 
